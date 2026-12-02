@@ -170,12 +170,13 @@ docker run --rm -p 8080:8080 mycloud-api:local
 | 2 | Data layer: PostgreSQL, Redis (done, per env), Garage, NATS, backups | In progress |
 | 3 | Auth: invite registration, login, 2FA, ForwardAuth | In progress |
 | 4 | Rate limiting: Redis, Traefik, Cloudflare, auth lockouts | In progress |
-| 5 | Spaces and quotas | Planned |
-| 6 | File upload, listing and download | Planned |
-| 7 | Processing pipeline: malware scan, thumbnails, previews | Planned |
-| 8 | Security hardening | Planned |
-| 9 | Observability: metrics, logs, tracing | Planned |
-| 10 | Extras: share links, search, video streaming | Planned |
+| 5 | Frontend: React + TypeScript app, login and 2FA screens | Planned |
+| 6 | Spaces and quotas | Planned |
+| 7 | File upload, listing and download | Planned |
+| 8 | Processing pipeline: malware scan, thumbnails, previews | Planned |
+| 9 | Security hardening | Planned |
+| 10 | Observability: metrics, logs, tracing | Planned |
+| 11 | Extras: share links, search, video streaming | Planned |
 
 ## Author
 
