@@ -1,0 +1,18 @@
+# monitoring: Prometheus, Alertmanager, Grafana, operator, kube-state-metrics (restricted).
+# monitoring-node: node-exporter only. It needs the host's network, PIDs and root filesystem,
+# which no Pod Security level below "privileged" allows, so it lives apart from the rest.
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: monitoring
+  labels:
+    pod-security.kubernetes.io/enforce: restricted
+    pod-security.kubernetes.io/enforce-version: latest
+---
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: monitoring-node
+  labels:
+    pod-security.kubernetes.io/enforce: privileged
+    pod-security.kubernetes.io/warn: baseline

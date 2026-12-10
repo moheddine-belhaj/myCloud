@@ -1,0 +1,210 @@
+# kube-prometheus-stack, trimmed for a 2-node k3s cluster (2 × 7 GB RAM).
+# Every change from the chart defaults is explained in Milestones/14-m5-monitoring.md.
+
+fullnameOverride: kps            # short names: kps-operator, kps-prometheus, kps-alertmanager
+cleanPrometheusOperatorObjectNames: true
+
+crds:
+  enabled: true
+
+windowsMonitoring:
+  enabled: false
+
+## Rules: only the groups whose metrics exist on k3s and survive the drops below.
+defaultRules:
+  create: true
+  rules:
+    etcd: false
+    kubeControllerManager: false
+    kubeProxy: false
+    kubeSchedulerAlerting: false
+    kubeSchedulerRecording: false
+    kubeApiserverBurnrate: false
+    kubeApiserverHistogram: false
+    kubeApiserverSlos: false
+    windows: false
+
+## k3s runs these inside the k3s process and doesn't expose them: no targets, no dashboards.
+kubeControllerManager:
+  enabled: false
+kubeScheduler:
+  enabled: false
+kubeProxy:
+  enabled: false
+kubeEtcd:
+  enabled: false
+
+kubeApiServer:
+  enabled: true
+  serviceMonitor:
+    metricRelabelings:
+      # All latency histograms of the API server and its clients: the largest series on k3s.
+      - action: drop
+        sourceLabels: [__name__]
+        regex: (apiserver|etcd|workqueue|rest_client|authentication|authorization|aggregator|field_validation|storage_operation)_.+_bucket
+
+kubelet:
+  enabled: true
+  serviceMonitor:
+    cAdvisorInterval: 60s
+    cAdvisorMetricRelabelings:
+      - sourceLabels: [__name__]
+        action: drop
+        regex: 'container_cpu_(cfs_throttled_seconds_total|load_average_10s|system_seconds_total|user_seconds_total)'
+      - sourceLabels: [__name__]
+        action: drop
+        regex: 'container_fs_(io_current|io_time_seconds_total|io_time_weighted_seconds_total|reads_merged_total|sector_reads_total|sector_writes_total|writes_merged_total)'
+      - sourceLabels: [__name__]
+        action: drop
+        regex: 'container_memory_mapped_file'
+      - sourceLabels: [__name__]
+        action: drop
+        regex: 'container_(file_descriptors|tasks_state|threads_max|blkio_device_usage_total)'
+      - sourceLabels: [__name__, scope]
+        action: drop
+        regex: 'container_memory_failures_total;hierarchy'
+      - sourceLabels: [__name__, interface]
+        action: drop
+        regex: 'container_network_.*;(cali|cilium|cni|flannel|lxc|nodelocaldns|tunl|veth).*'
+      - sourceLabels: [__name__]
+        action: drop
+        regex: 'container_spec.*'
+      - sourceLabels: [id, pod]
+        action: drop
+        regex: '.+;'
+    metricRelabelings:
+      - action: drop
+        sourceLabels: [__name__]
+        regex: (csi_operations|storage_operation_duration|rest_client|workqueue)_.+_bucket
+
+coreDns:
+  enabled: true
+
+## Operator: no admission webhooks. They need a cert job that fights Argo CD, and our rules live in Git.
+prometheusOperator:
+  admissionWebhooks:
+    enabled: false
+  tls:
+    enabled: false
+  resources:
+    requests: { cpu: 20m, memory: 48Mi }
+    limits: { memory: 128Mi }
+  prometheusConfigReloader:
+    resources:
+      requests: { cpu: 5m, memory: 24Mi }
+      limits: { memory: 64Mi }
+
+prometheus:
+  prometheusSpec:
+    scrapeInterval: 60s
+    evaluationInterval: 60s
+    retention: 7d
+    retentionSize: 6GB
+    walCompression: true
+    resources:
+      requests: { cpu: 100m, memory: 400Mi }
+      limits: { memory: 900Mi }
+    # worker1 has more free RAM and disk; the local-path volume pins it there anyway.
+    nodeSelector:
+      kubernetes.io/hostname: worker1
+    storageSpec:
+      volumeClaimTemplate:
+        spec:
+          storageClassName: local-path
+          accessModes: ["ReadWriteOnce"]
+          resources:
+            requests:
+              storage: 8Gi
+    # Pick up ServiceMonitors, PodMonitors and rules from every namespace, not only this release's.
+    serviceMonitorSelectorNilUsesHelmValues: false
+    podMonitorSelectorNilUsesHelmValues: false
+    ruleSelectorNilUsesHelmValues: false
+    probeSelectorNilUsesHelmValues: false
+    scrapeConfigSelectorNilUsesHelmValues: false
+
+## Alertmanager runs with the chart's "null" receiver until the alerts PR adds Telegram.
+alertmanager:
+  alertmanagerSpec:
+    retention: 120h
+    resources:
+      requests: { cpu: 10m, memory: 32Mi }
+      limits: { memory: 96Mi }
+
+grafana:
+  enabled: true
+  defaultDashboardsTimezone: browser
+  admin:
+    existingSecret: grafana-admin
+    userKey: admin-user
+    passwordKey: admin-password
+  persistence:
+    enabled: false
+  resources:
+    requests: { cpu: 50m, memory: 160Mi }
+    limits: { memory: 448Mi }
+  sidecar:
+    resources:
+      requests: { cpu: 5m, memory: 48Mi }
+      limits: { memory: 128Mi }
+  ingress:
+    enabled: true
+    ingressClassName: traefik
+    annotations:
+      traefik.ingress.kubernetes.io/router.entrypoints: web   # cloudflared talks plain HTTP inside the cluster
+    hosts:
+      - grafana.mohedine.dev
+    path: /
+  grafana.ini:
+    server:
+      root_url: https://grafana.mohedine.dev
+    security:
+      cookie_secure: true
+      cookie_samesite: strict
+      disable_gravatar: true
+    users:
+      allow_sign_up: false
+    auth.anonymous:
+      enabled: false
+    analytics:
+      reporting_enabled: false
+      check_for_updates: false
+      check_for_plugin_updates: false
+    news:
+      news_feed_enabled: false
+
+kube-state-metrics:
+  resources:
+    requests: { cpu: 20m, memory: 48Mi }
+    limits: { memory: 128Mi }
+
+nodeExporter:
+  enabled: true
+  operatingSystems:
+    aix:
+      enabled: false
+    darwin:
+      enabled: false
+
+prometheus-node-exporter:
+  namespaceOverride: monitoring-node
+  resources:
+    requests: { cpu: 10m, memory: 24Mi }
+    limits: { memory: 64Mi }
+  extraArgs:
+    - --collector.filesystem.mount-points-exclude=^/(dev|proc|sys|run|var/lib/kubelet|var/lib/rancher/k3s/agent/containerd)($|/)
+    - --collector.filesystem.fs-types-exclude=^(autofs|binfmt_misc|bpf|cgroup2?|configfs|debugfs|devpts|devtmpfs|efivarfs|fusectl|hugetlbfs|mqueue|nsfs|overlay|proc|procfs|pstore|rpc_pipefs|securityfs|squashfs|sysfs|tmpfs|tracefs)$
+    - --collector.netclass.ignored-devices=^(veth.*|lo)$
+    - --collector.netdev.device-exclude=^(veth.*|lo)$
+    - --no-collector.arp
+    - --no-collector.bcache
+    - --no-collector.bonding
+    - --no-collector.btrfs
+    - --no-collector.fibrechannel
+    - --no-collector.infiniband
+    - --no-collector.ipvs
+    - --no-collector.nfs
+    - --no-collector.nfsd
+    - --no-collector.powersupplyclass
+    - --no-collector.tapestats
+    - --no-collector.xfs
+    - --no-collector.zfs
