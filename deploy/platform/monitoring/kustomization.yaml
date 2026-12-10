@@ -1,0 +1,7 @@
+# The plain manifests of the monitoring app. The chart's values sit next to them
+# (values-kube-prometheus-stack.yaml) and are not part of this Kustomization.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources:
+  - namespaces.yaml
+  - grafana-admin.externalsecret.yaml

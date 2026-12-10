@@ -12,8 +12,8 @@ setup, all built and run from a home lab.
 > **Status:** early development. The CI/CD pipeline, a minimal Go API (`/healthz`, `/readyz`,
 > `/version`), CloudNativePG Postgres, Vault-backed secrets and the first part of the auth service
 > (invite registration, login, logout, sessions, admin invites, TOTP 2FA with recovery codes) are in place.
-> ForwardAuth (trusted identity at the edge) is done; a per-environment Redis is deployed and
-> three-layer rate limiting (Cloudflare, Traefik, auth + Redis) is in progress. Features are added phase by phase (see [Roadmap](#roadmap)).
+> ForwardAuth (trusted identity at the edge) and three-layer rate limiting (Cloudflare, Traefik,
+> auth + Redis) are done; monitoring with Prometheus and Grafana is in progress (M5). Features are added phase by phase (see [Roadmap](#roadmap)).
 
 ## Tech stack
 
@@ -35,7 +35,7 @@ setup, all built and run from a home lab.
 | Secrets | HashiCorp Vault (self-hosted on a VPS) + External Secrets Operator |
 | Networking | Cloudflare (DNS, WAF, Tunnel, rate-limit rule), Tailscale (admin access) |
 | Edge auth / limits | Traefik ForwardAuth, `RateLimit` and strip-identity middlewares, NetworkPolicies |
-| Observability (planned) | Prometheus, Grafana, Loki, Tempo, OpenTelemetry |
+| Observability | Prometheus, Alertmanager, Grafana (kube-prometheus-stack, trimmed for k3s); Loki planned |
 
 ## Architecture
 
@@ -169,13 +169,14 @@ docker run --rm -p 8080:8080 mycloud-api:local
 | 1 | GitOps: CI, GHCR, Argo CD, dev/qa/prod | In progress |
 | 2 | Data layer: PostgreSQL, Redis (done, per env), Garage, NATS, backups | In progress |
 | 3 | Auth: invite registration, login, 2FA, ForwardAuth | In progress |
-| 4 | Rate limiting: Redis, Traefik, Cloudflare, auth lockouts | In progress |
-| 5 | Spaces and quotas | Planned |
-| 6 | File upload, listing and download | Planned |
-| 7 | Processing pipeline: malware scan, thumbnails, previews | Planned |
-| 8 | Security hardening | Planned |
-| 9 | Observability: metrics, logs, tracing | Planned |
-| 10 | Extras: share links, search, video streaming | Planned |
+| 4 | Rate limiting: Redis, Traefik, Cloudflare, auth lockouts | Done |
+| 5 | Frontend: React + TypeScript app, login and 2FA screens | Planned |
+| 6 | Spaces and quotas | Planned |
+| 7 | File upload, listing and download | Planned |
+| 8 | Processing pipeline: malware scan, thumbnails, previews | Planned |
+| 9 | Security hardening | Planned |
+| 10 | Observability: metrics, logs, tracing | In progress (M5) |
+| 11 | Extras: share links, search, video streaming | Planned |
 
 ## Author
 
