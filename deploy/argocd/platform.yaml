@@ -4,11 +4,12 @@ metadata:
   name: platform
   namespace: argocd
 spec:
-  description: Shared cluster components (tunnel, database operator, secrets operator, later monitoring)
+  description: Shared cluster components (tunnel, database operator, secrets operator, monitoring)
   sourceRepos:
     - https://github.com/moheddine-belhaj/myCloud.git
     - https://cloudnative-pg.github.io/charts
     - https://charts.external-secrets.io
+    - https://prometheus-community.github.io/helm-charts
   destinations:
     - server: https://kubernetes.default.svc
       namespace: cloudflared
@@ -16,6 +17,12 @@ spec:
       namespace: cnpg-system
     - server: https://kubernetes.default.svc
       namespace: external-secrets
+    - server: https://kubernetes.default.svc
+      namespace: monitoring
+    - server: https://kubernetes.default.svc
+      namespace: monitoring-node
+    - server: https://kubernetes.default.svc
+      namespace: kube-system   # Service + ServiceMonitor for CoreDNS metrics
   clusterResourceWhitelist:
     # Operators install CRDs, ClusterRoles and webhooks. Only admin-owned platform apps live here.
     - group: "*"
@@ -125,6 +132,45 @@ spec:
       selfHeal: true
     syncOptions:
       # The ClusterSecretStore kind only exists once the external-secrets app installed its CRDs.
+      - SkipDryRunOnMissingResource=true
+    retry:
+      limit: 10
+      backoff: { duration: 15s, factor: 2, maxDuration: 5m }
+---
+# Monitoring: kube-prometheus-stack (Prometheus, Alertmanager, Grafana, node-exporter, kube-state-metrics)
+# plus our own manifests in deploy/platform/monitoring (namespaces, Grafana admin secret from Vault).
+# Values: deploy/platform/monitoring/values-kube-prometheus-stack.yaml. See Milestones/14-m5-monitoring.md.
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: monitoring
+  namespace: argocd
+spec:
+  project: platform
+  sources:
+    - repoURL: https://github.com/moheddine-belhaj/myCloud.git
+      targetRevision: main
+      path: deploy/platform/monitoring
+    - repoURL: https://prometheus-community.github.io/helm-charts
+      chart: kube-prometheus-stack
+      targetRevision: 94.7.1
+      helm:
+        releaseName: kps
+        valueFiles:
+          - $values/deploy/platform/monitoring/values-kube-prometheus-stack.yaml
+    - repoURL: https://github.com/moheddine-belhaj/myCloud.git
+      targetRevision: main
+      ref: values
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: monitoring
+  syncPolicy:
+    automated:
+      prune: true
+      selfHeal: true
+    syncOptions:
+      - ServerSideApply=true   # the Prometheus Operator CRDs are too large for client-side apply
+      # The ExternalSecret kind exists already, but keep the first sync from failing on a fresh cluster.
       - SkipDryRunOnMissingResource=true
     retry:
       limit: 10
