@@ -111,7 +111,7 @@ Rotation:
 
 Done when: `redis-<env>` is Healthy in Argo CD, `PING` as user `auth` returns `PONG`, the default user and forbidden commands are refused, and a pod outside the namespace can't connect.
 
-## PR 4: rate limiting in three layers
+## PR 4: rate limiting in three layers ✅
 1. auth `Limiter` (`ratelimit.go`, `go-redis`): failed logins per account+IP (5 per 15 min), per IP (20 per 15 min) and per account (50 per hour). Checked before argon2id; `429 too_many_attempts` + `Retry-After`; `INCR` + `EXPIRE … NX` in one `MULTI/EXEC`; the account+IP counter is cleared after a complete login.
 2. Wrong 2FA codes count on the same keys (`*CodeError` carries the email); the IP limit is checked before the code.
 3. Emails only as SHA-256 in Redis; unknown emails are counted like real ones; client IP from `CF-Connecting-IP`, IPv6 grouped by /64.
