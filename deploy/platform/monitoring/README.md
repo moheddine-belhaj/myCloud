@@ -9,7 +9,9 @@ the `kube-prometheus-stack` chart (pinned version) and this repo again as `$valu
 | `namespaces.yaml` | `monitoring` (Pod Security `restricted`) and `monitoring-node` (`privileged`, node-exporter only: it needs host network, PIDs and root filesystem). |
 | `grafana-admin.externalsecret.yaml` | Grafana admin login from Vault `secret/platform/grafana` (`admin-user`, `admin-password`) → Secret `grafana-admin`. |
 | `values-kube-prometheus-stack.yaml` | Chart values, trimmed for 2 small nodes. Not part of the Kustomization; Argo CD reads it as `$values`. |
-| `kustomization.yaml` | Lists the two manifests above. |
+| `podmonitors.yaml` | Scrape Traefik (`kube-system`, port `metrics` 9100) and cloudflared (`cloudflared`, port `metrics` 2000). |
+| `dashboards/mycloud.json` | The MyCloud dashboard (environment picker, services, auth, edge, PostgreSQL). Generated into the ConfigMap `grafana-dashboard-mycloud` (label `grafana_dashboard=1`), which Grafana's sidecar loads. Edit the JSON in Git: the dashboard is read-only in Grafana. |
+| `kustomization.yaml` | Lists the manifests above and generates the dashboard ConfigMap. |
 
 What runs:
 

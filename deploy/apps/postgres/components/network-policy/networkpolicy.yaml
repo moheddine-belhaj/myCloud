@@ -1,4 +1,5 @@
 # Who may reach the CNPG pods of cluster "db" (see ../../README.md).
+# Prometheus may only reach the exporter port 9187 (M5).
 apiVersion: networking.k8s.io/v1
 kind: NetworkPolicy
 metadata:
@@ -31,3 +32,12 @@ spec:
       ports:
         - port: 5432
         - port: 8000
+    - from:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: monitoring
+          podSelector:
+            matchLabels:
+              app.kubernetes.io/name: prometheus
+      ports:
+        - port: 9187

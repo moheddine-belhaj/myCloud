@@ -5,3 +5,15 @@ kind: Kustomization
 resources:
   - namespaces.yaml
   - grafana-admin.externalsecret.yaml
+  - podmonitors.yaml                 # Traefik, cloudflared (M5 PR 2)
+
+# Dashboards as code: the Grafana sidecar loads every ConfigMap labelled grafana_dashboard=1.
+configMapGenerator:
+  - name: grafana-dashboard-mycloud
+    namespace: monitoring
+    files:
+      - dashboards/mycloud.json
+    options:
+      disableNameSuffixHash: true
+      labels:
+        grafana_dashboard: "1"
