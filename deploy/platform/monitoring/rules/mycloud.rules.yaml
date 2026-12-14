@@ -1,0 +1,105 @@
+# MyCloud alert rules (M5 PR 4), on top of the kube-prometheus-stack defaults
+# (pods crash-looping, node not ready, targets down, ...). Unit tests: mycloud.rules.test.yaml.
+# Severity: critical = something users see now; warning = look at it today.
+# Every rule explained: Milestones/14-m5-monitoring.md (PR 4).
+apiVersion: monitoring.coreos.com/v1
+kind: PrometheusRule
+metadata:
+  name: mycloud
+  namespace: monitoring
+spec:
+  groups:
+    - name: mycloud.apps
+      rules:
+        - alert: MyCloudTargetDown
+          expr: up{namespace=~"mycloud-.*"} == 0
+          for: 5m
+          labels:
+            severity: critical
+          annotations:
+            summary: "Target {{ $labels.job }} in {{ $labels.namespace }} is down"
+            description: "Prometheus gets no metrics from {{ $labels.pod }} ({{ $labels.instance }}) for 5 minutes: the pod is down, or a NetworkPolicy blocks port metrics."
+
+        - alert: MyCloudHighErrorRate
+          expr: |
+            (
+              sum by (namespace, service) (rate(mycloud_http_requests_total{code=~"5.."}[5m]))
+              / sum by (namespace, service) (rate(mycloud_http_requests_total[5m]))
+            ) > 0.05
+            and sum by (namespace, service) (rate(mycloud_http_requests_total[5m])) > 0.05
+          for: 10m
+          labels:
+            severity: warning
+          annotations:
+            summary: "{{ $labels.service }} in {{ $labels.namespace }}: {{ $value | humanizePercentage }} of requests fail with 5xx"
+            description: "More than 5 % server errors for 10 minutes (ignored below 3 requests per minute). Look at Loki: {namespace=\"{{ $labels.namespace }}\", app=\"{{ $labels.service }}\", level=\"ERROR\"}."
+
+        - alert: MyCloudSlowRequests
+          expr: |
+            histogram_quantile(0.95,
+              sum by (le, namespace, service) (rate(mycloud_http_request_duration_seconds_bucket{route!~"GET /(healthz|readyz)"}[10m]))
+            ) > 2
+          for: 15m
+          labels:
+            severity: warning
+          annotations:
+            summary: "{{ $labels.service }} in {{ $labels.namespace }}: p95 latency {{ $value | humanizeDuration }}"
+            description: "95 % of requests take longer than 2 s for 15 minutes. Check the database pool and CPU on the MyCloud dashboard."
+
+        - alert: MyCloudLoginLockoutSpike
+          expr: sum by (namespace) (increase(mycloud_auth_login_locked_total[15m])) > 10
+          labels:
+            severity: warning
+          annotations:
+            summary: "{{ $value | printf \"%.0f\" }} locked login attempts in 15 minutes in {{ $labels.namespace }}"
+            description: "Many attempts hit the failed-login limiter: likely a password-guessing attempt. Loki: {namespace=\"{{ $labels.namespace }}\", app=\"auth\"} |= \"login rate limited\"."
+
+        - alert: MyCloudRateLimiterDegraded
+          expr: sum by (namespace) (increase(mycloud_auth_ratelimit_errors_total[5m])) > 0
+          for: 5m
+          labels:
+            severity: warning
+          annotations:
+            summary: "Failed-login limiter in {{ $labels.namespace }} can't reach Redis"
+            description: "auth allows logins without counting them (fail open). Check the Redis pod: k -n {{ $labels.namespace }} get pods -l app.kubernetes.io/name=redis."
+
+        - alert: MyCloudDBPoolSaturated
+          expr: |
+            max by (namespace, service) (mycloud_db_pool_acquired_connections / mycloud_db_pool_max_connections) > 0.9
+          for: 10m
+          labels:
+            severity: warning
+          annotations:
+            summary: "{{ $labels.service }} in {{ $labels.namespace }} uses {{ $value | humanizePercentage }} of its DB connections"
+            description: "Requests will start waiting for a connection. Look for slow queries or raise the pool size."
+
+    - name: mycloud.platform
+      rules:
+        - alert: MyCloudTunnelDown
+          expr: sum(cloudflared_tunnel_ha_connections) < 1 or absent(cloudflared_tunnel_ha_connections)
+          for: 5m
+          labels:
+            severity: critical
+          annotations:
+            summary: "Cloudflare Tunnel has no connection: the sites are unreachable"
+            description: "No cloudflared pod holds a connection to Cloudflare. k -n cloudflared get pods; k -n cloudflared logs deploy/cloudflared."
+
+        - alert: MyCloudNodeDiskFilling
+          expr: |
+            1 - node_filesystem_avail_bytes{mountpoint="/", fstype!="tmpfs"}
+              / node_filesystem_size_bytes{mountpoint="/", fstype!="tmpfs"} > 0.80
+          for: 15m
+          labels:
+            severity: warning
+          annotations:
+            summary: "Disk / on {{ $labels.instance }} is {{ $value | humanizePercentage }} full"
+            description: "Above 80 % for 15 minutes. Usual suspects: old container images (k3s crictl rmi --prune), Prometheus or Loki volumes."
+
+        - alert: MyCloudNodeMemoryHigh
+          expr: 1 - node_memory_MemAvailable_bytes / node_memory_MemTotal_bytes > 0.90
+          for: 10m
+          labels:
+            severity: warning
+          annotations:
+            summary: "Memory on {{ $labels.instance }} is {{ $value | humanizePercentage }} used"
+            description: "Above 90 % for 10 minutes and the nodes have no swap: pods will be OOM-killed. k top pods -A --sort-by=memory."

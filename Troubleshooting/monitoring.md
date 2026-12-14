@@ -173,3 +173,62 @@ Loki's disk use: `k -n monitoring exec loki-0 -c loki -- du -sh /var/loki` (if t
 | `entry too far behind` / `rate limit exceeded` in Alloy logs | Old lines after a restart, or a log flood | Old lines: harmless, Loki rejects lines older than 7 days. Flood: find the namespace with the query above |
 | No `level` label | Logs aren't JSON, or the pod lacks `app.kubernetes.io/name=auth|api` | Only auth and api are parsed; others are searched with `\|= "error"` |
 | Loki data source missing in Grafana | The data source ConfigMap changed, Grafana didn't reload it | `k -n monitoring get cm -l grafana_datasource=1 -o yaml \| grep -A3 Loki`, then `k -n monitoring rollout restart deploy/kps-grafana` |
+
+## 8. Alerts to Telegram (PR 4)
+
+### Once, before the merge: the bot and Vault
+
+1. In Telegram, open **@BotFather** → `/newbot` → a name (`MyCloud alerts`) and a username ending in `bot`. BotFather answers with the **bot token**: it's a password, don't paste it anywhere else.
+2. Open your new bot and send it `/start` (a bot can only write to chats that wrote to it first).
+3. Read the token without showing it, find your chat ID, store both in Vault:
+
+```bash
+read -rs BOT_TOKEN                     # paste the token, Enter (nothing is shown, nothing in history)
+curl -s "https://api.telegram.org/bot${BOT_TOKEN}/getUpdates" | jq '.result[].message.chat.id' | sort -u
+# → one number, e.g. 123456789 (a group chat ID starts with -)
+printf %s "$BOT_TOKEN" | vault kv put secret/platform/alertmanager bot-token=- chat-id=<the number>
+unset BOT_TOKEN
+vault kv get -format=json secret/platform/alertmanager | jq '.data.data | keys'   # ["bot-token","chat-id"]
+```
+
+`printf %s` sends the token without a trailing newline. No Vault policy change: `eso` already reads `secret/data/platform/*`.
+
+### After the merge
+
+```bash
+k -n monitoring get externalsecret alertmanager-telegram   # SecretSynced, True
+k -n monitoring get prometheusrule mycloud
+k -n monitoring rollout status statefulset alertmanager-kps
+k -n monitoring logs alertmanager-kps-0 -c alertmanager | grep -iE 'error|telegram'   # nothing
+```
+
+Prometheus → *Alerts* (port-forward as in section 4) lists the groups `mycloud.apps` and `mycloud.platform`.
+Alertmanager → *Status* shows the loaded config with the `telegram` receiver (no token in it: it's a file path).
+
+### Send a test alert
+
+```bash
+k -n monitoring port-forward svc/alertmanager-operated 9093 &
+curl -s -XPOST localhost:9093/api/v2/alerts -H 'Content-Type: application/json' -d '[{
+  "labels": {"alertname": "MyCloudTest", "severity": "warning", "namespace": "mycloud-dev"},
+  "annotations": {"summary": "Test alert from M5 PR 4", "description": "If you read this, Alertmanager reaches Telegram."},
+  "endsAt": "'"$(date -u -d '+2 minutes' +%Y-%m-%dT%H:%M:%SZ)"'"
+}]'
+```
+
+The FIRING message arrives after `group_wait` (30 s); the RESOLVED one about 5 minutes after `endsAt`. Then stop the port-forward (`kill %1`).
+
+macOS `date`: replace `-d '+2 minutes'` with `-v+2M`.
+
+Real alerts are proven by the rule unit tests (CI). Breaking something on purpose in the cluster rarely lasts long
+enough to fire: Argo CD's self-heal puts a scaled-down Deployment back within minutes.
+
+| Symptom | Cause | Fix |
+|---|---|---|
+| `alertmanager-kps-0` stuck in `ContainerCreating` | Secret `alertmanager-telegram` missing | `k -n monitoring describe externalsecret alertmanager-telegram`: Vault path or key names |
+| Log `bot_token_file` / `chat_id_file`: no such file | The Secret has other key names | Keys must be exactly `bot-token` and `chat-id` |
+| Log `Unauthorized` (401) from Telegram | Wrong token, or a newline in it | Store it again with `printf %s`; Alertmanager rereads the file after the next ESO refresh and pod restart (`k -n monitoring delete pod alertmanager-kps-0`) |
+| Log `chat not found` (400) | Wrong chat ID, or you never sent `/start` to the bot | `getUpdates` again after `/start` |
+| Log `can't parse entities` (400) | Raw HTML in a message | The template escapes text with `html`; check new templates do too |
+| Too many messages | A noisy default rule | Look at its name in the message, silence it in Alertmanager (*Silences*) and route it to `"null"` in `alertmanager.config.route.routes` |
+| A rule test fails in CI | Rule and test disagree | Run the test locally (`deploy/platform/monitoring/rules/README.md`); promtool prints expected and got |

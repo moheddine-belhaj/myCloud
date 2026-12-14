@@ -1,0 +1,44 @@
+# rules
+
+MyCloud alert rules for Prometheus (M5 PR 4). They add to the kube-prometheus-stack defaults
+(`KubePodCrashLooping`, `KubeNodeNotReady`, `TargetDown`, …) and go to Telegram through Alertmanager.
+
+- `mycloud.rules.yaml` – a `PrometheusRule`; Prometheus loads every one in the cluster. Listed in `../kustomization.yaml`.
+- `mycloud.rules.test.yaml` – unit tests: fake series in, expected alerts (labels and the exact message) out. Not deployed.
+
+## The alerts
+
+| Alert | Fires when | For | Severity |
+|---|---|---|---|
+| `MyCloudTargetDown` | a target in `mycloud-*` (auth, api, db) can't be scraped | 5 m | critical |
+| `MyCloudHighErrorRate` | more than 5 % of a service's requests are 5xx, with at least 3 requests per minute | 10 m | warning |
+| `MyCloudSlowRequests` | p95 latency of a service above 2 s (probes excluded) | 15 m | warning |
+| `MyCloudLoginLockoutSpike` | more than 10 lockouts in 15 minutes in one environment (password guessing) | – | warning |
+| `MyCloudRateLimiterDegraded` | the failed-login limiter can't reach Redis (fails open) | 5 m | warning |
+| `MyCloudDBPoolSaturated` | a service uses more than 90 % of its DB connections | 10 m | warning |
+| `MyCloudTunnelDown` | no cloudflared connection to Cloudflare (sites unreachable) | 5 m | critical |
+| `MyCloudNodeDiskFilling` | `/` on a node more than 80 % full | 15 m | warning |
+| `MyCloudNodeMemoryHigh` | a node more than 90 % memory used (no swap: OOM kills come next) | 10 m | warning |
+
+`for` = how long the condition must hold before Telegram hears about it; short spikes stay quiet.
+`critical` means users see it now, `warning` means look at it today. Each message says where to look next
+(a Loki query or a `k` command).
+
+## Test locally
+
+CI runs exactly this on every PR (`.github/workflows/backend.yml`):
+
+```bash
+work=$(mktemp -d)
+yq '.spec' mycloud.rules.yaml > "$work/mycloud.yaml"
+cp mycloud.rules.test.yaml "$work/"
+docker run --rm --user "$(id -u):$(id -g)" -v "$work:/rules" -w /rules --entrypoint promtool quay.io/prometheus/prometheus:v3.16.0 test rules mycloud.rules.test.yaml
+```
+
+`--user` runs promtool as you: the image's default user (`nobody`) can't read a private `mktemp -d` folder.
+
+## Add a rule
+
+1. Add it to `mycloud.rules.yaml` with `for`, `severity` and a `summary` that names the namespace or node.
+2. Add a test that fires it and, if it can be noisy, one that doesn't.
+3. Check the query in Prometheus first (`k -n monitoring port-forward svc/prometheus-operated 9090`).

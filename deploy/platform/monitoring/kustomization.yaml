@@ -6,6 +6,8 @@ resources:
   - namespaces.yaml
   - grafana-admin.externalsecret.yaml
   - podmonitors.yaml                 # Traefik, cloudflared (M5 PR 2)
+  - alertmanager-telegram.externalsecret.yaml   # Telegram bot token + chat ID (M5 PR 4)
+  - rules/mycloud.rules.yaml         # MyCloud alert rules (M5 PR 4); tests next to it, not deployed
 
 # Dashboards as code: the Grafana sidecar loads every ConfigMap labelled grafana_dashboard=1.
 configMapGenerator:

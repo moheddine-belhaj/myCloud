@@ -95,7 +95,7 @@ Rollout: the chart and Kustomize changes reach dev, qa and prod on merge, the ne
 
 Done when: in dev the targets `auth`, `api`, `db`, `traefik` and `cloudflared` are up, the *MyCloud* dashboard shows traffic, 6 wrong logins show a 429 and one lockout, and a pod in another namespace still can't reach port 9090. Then promote to qa and prod.
 
-## PR 3: logs
+## PR 3: logs ✅
 
 ```mermaid
 flowchart LR
@@ -125,5 +125,33 @@ flowchart LR
 | API server | one log stream per container, opened by Alloy |
 
 Done when: apps `loki` and `alloy` are Synced and Healthy; Grafana → Explore → Loki → `{namespace="mycloud-dev", app="auth"}` shows auth's logs; `{level="ERROR"}` returns only errors; the MyCloud dashboard's Logs row has data.
+
+## PR 4: alerts
+
+```mermaid
+flowchart LR
+  R[PrometheusRule mycloud<br/>+ chart default rules] --> P[Prometheus<br/>evaluates every 60 s]
+  P -->|firing alerts| AM[Alertmanager<br/>group · inhibit · repeat 12 h]
+  V[(Vault<br/>secret/platform/alertmanager)] -->|ESO| S[Secret alertmanager-telegram<br/>mounted as files]
+  S --> AM
+  AM -->|Bot API, HTML| TG[Telegram chat]
+  AM -.->|info, Watchdog| N[null]
+```
+
+1. Nine MyCloud rules in `deploy/platform/monitoring/rules/mycloud.rules.yaml` (table in its README): targets down, 5xx rate, p95 latency, lockout spike, limiter failing open, DB pool, tunnel down, node disk and memory. Everything else (crash loops, node not ready, Kubernetes objects) comes from the chart's default rules.
+2. Every rule has a `for` duration and a message that says where to look next (a Loki query or a `k` command).
+3. Unit tests with `promtool test rules` (`mycloud.rules.test.yaml`): each test feeds fake series and expects an exact alert, including a "doesn't fire" case for the noisy ones. CI runs them with the same Prometheus version as the cluster.
+4. Alertmanager → Telegram. The bot token and chat ID live in Vault, reach the cluster through an ExternalSecret and are mounted as files (`bot_token_file`, `chat_id_file`, Alertmanager 0.31+). The config in Git holds no secret, and the public repo shows no chat ID.
+5. Routing: grouped by alert and namespace (one message for 3 pods of the same problem), `info` and `Watchdog` dropped, a critical alert hides the warning of the same alert, `KubeNodeNotReady` hides the other alerts of that node, repeat every 12 h, resolved alerts are sent too.
+6. Message template `mycloud.telegram` (in `alertmanager.templateFiles`): state, alert, namespace, one line per alert with its description; text is HTML-escaped, so a `<` in a message can't break Telegram's parser.
+
+| What it costs | |
+|---|---|
+| Memory | none new (Alertmanager and Prometheus already run) |
+| Outside | Telegram Bot API, outbound HTTPS from Alertmanager |
+
+Done when: a test alert sent to Alertmanager arrives in Telegram and its resolve message follows; the rule tests pass in CI; Prometheus → Alerts lists the `mycloud.apps` and `mycloud.platform` groups; a single lockout doesn't send anything, more than 10 lockouts in 15 minutes do.
+
+M5 is done after this PR: metrics, logs and alerts for the whole cluster in about 1.2 Gi of memory.
 
 Setup and checks: [Troubleshooting/monitoring.md](../Troubleshooting/monitoring.md).
