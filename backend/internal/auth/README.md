@@ -5,6 +5,7 @@ The auth service: handlers, business logic and its database layer. Includes TOTP
 - `http.go` – routes: `POST /api/auth/register` (invite code), `POST /api/auth/login` (answers `{"mfaRequired":true}` and sets the `__Host-mfa` cookie when 2FA is on), `POST /api/auth/login/totp` (second step: TOTP or recovery code), `POST /api/auth/logout`, `GET /api/auth/me` (needs a session), `POST /api/auth/invites` (admin only, needs 2FA), `POST /api/auth/2fa/setup|enable|disable`, `POST /api/auth/2fa/recovery-codes` (replaces the 10 codes; needs a current app code).
 - `verify.go` – `Verify`, the ForwardAuth endpoint for Traefik (M4), served only on the internal listener (`:8081/verify`): session cookie → `200` + `X-User-Id`/`X-User-Role` (admin only with 2FA), `401` without a session, `403` for cross-site writes, `500` fails closed.
 - `ratelimit.go` – `Limiter`: failed-login counters in Redis (M4), see [Rate limiting](#rate-limiting).
+- `recorder.go` – `Recorder`: the hook `cmd/auth` uses to count lockouts and Redis errors as metrics (M5), see [Metrics](#metrics).
 - `clientip.go` – `ClientIP`: the caller's address from `CF-Connecting-IP` (IPv6 grouped by /64).
 - `service.go` – business logic: register, login, logout, invites, `CreateAdmin`, and the hourly cleanup of expired sessions and expired 2FA challenges. `Login` returns `*MFARequiredError` (not a failure) when 2FA is on.
 - `session.go` – session cookie handling and the middlewares `RequireSession`, `RequireAdmin` and `Protect` (rejects cross-site POSTs).
@@ -58,3 +59,17 @@ k -n mycloud-dev exec deploy/auth -- /app unlock --email user@example.com --ip 2
 ```
 
 Tests: `ratelimit_test.go` needs a throwaway Redis in `TEST_REDIS_ADDR` (it runs `FLUSHDB`); CI starts one next to Postgres. More commands: `Troubleshooting/rate_limiting.md`.
+
+## Metrics
+
+HTTP requests, latency and status codes are counted for every route by `internal/metrics` (the route label is
+the pattern, for example `POST /api/auth/login`). Two things only auth knows are reported through `Recorder`,
+an interface, so this package doesn't import Prometheus:
+
+| Event | Call | Metric (in `cmd/auth/metrics.go`) |
+|---|---|---|
+| A login attempt gets `429` from the limiter | `LoginLocked(rule)` | `mycloud_auth_login_locked_total{rule="account_ip|ip|account"}` |
+| A Redis call of the limiter fails (the request is allowed) | `RateLimitError(op)` | `mycloud_auth_ratelimit_errors_total{op="check|count|reset"}` |
+
+Both counters start at 0 for every label, so "nothing happened" is a visible 0, not a missing series.
+Without `WithRecorder` a no-op recorder is used (tests, CLI commands).

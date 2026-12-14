@@ -16,6 +16,7 @@ import (
 	"github.com/moheddine-belhaj/mycloud/backend/internal/health"
 	"github.com/moheddine-belhaj/mycloud/backend/internal/httpserver"
 	"github.com/moheddine-belhaj/mycloud/backend/internal/identity"
+	"github.com/moheddine-belhaj/mycloud/backend/internal/metrics"
 )
 
 // version is overwritten at build time by the linker:
@@ -74,12 +75,14 @@ func run() error {
 	}
 	defer pool.Close() // runs after the server has drained in-flight requests
 
+	reg := metrics.New(version)
+	reg.WatchPool(func() metrics.PoolStats { return pool.Stat() })
 	srv := &http.Server{
 		Addr:              cfg.Addr,
-		Handler:           newMux(database.Checker{Pool: pool}),
+		Handler:           reg.Instrument(newMux(database.Checker{Pool: pool})),
 		ReadHeaderTimeout: 5 * time.Second,
 		IdleTimeout:       60 * time.Second,
 	}
-	slog.Info("listening", "addr", cfg.Addr, "version", version)
-	return httpserver.Run(ctx, srv, cfg.ShutdownTimeout)
+	slog.Info("listening", "addr", cfg.Addr, "metrics_addr", cfg.MetricsAddr, "version", version)
+	return httpserver.RunAll(ctx, cfg.ShutdownTimeout, srv, reg.Server(cfg.MetricsAddr))
 }

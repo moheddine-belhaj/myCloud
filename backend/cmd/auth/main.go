@@ -23,6 +23,7 @@ import (
 	"github.com/moheddine-belhaj/mycloud/backend/internal/database"
 	"github.com/moheddine-belhaj/mycloud/backend/internal/health"
 	"github.com/moheddine-belhaj/mycloud/backend/internal/httpserver"
+	"github.com/moheddine-belhaj/mycloud/backend/internal/metrics"
 	"github.com/redis/go-redis/v9"
 )
 
@@ -181,10 +182,12 @@ func serve() error {
 	if limiter == nil {
 		slog.Warn("rate limiting off: REDIS_ADDR is empty")
 	}
-	api := auth.NewHandler(svc).WithLimiter(limiter)
+	reg := metrics.New(version)
+	reg.WatchPool(func() metrics.PoolStats { return pool.Stat() })
+	api := auth.NewHandler(svc).WithLimiter(limiter).WithRecorder(newAuthMetrics(reg.Registerer()))
 	srv := &http.Server{
 		Addr:              cfg.Addr,
-		Handler:           newMux(api, database.Checker{Pool: pool}, migrator),
+		Handler:           reg.Instrument(newMux(api, database.Checker{Pool: pool}, migrator)),
 		ReadHeaderTimeout: 5 * time.Second,
 		ReadTimeout:       15 * time.Second,
 		WriteTimeout:      30 * time.Second,
@@ -196,7 +199,7 @@ func serve() error {
 	}
 	internal := &http.Server{
 		Addr:    internalAddr,
-		Handler: newInternalMux(http.HandlerFunc(api.Verify)),
+		Handler: reg.Instrument(newInternalMux(http.HandlerFunc(api.Verify))),
 		// Traefik sends no body and keeps connections open between requests.
 		ReadHeaderTimeout: 5 * time.Second,
 		ReadTimeout:       5 * time.Second,
@@ -204,6 +207,6 @@ func serve() error {
 		IdleTimeout:       120 * time.Second,
 	}
 	// Only the key ID is logged, never the key.
-	slog.Info("listening", "addr", cfg.Addr, "internal_addr", internalAddr, "version", version, "totp_key_id", totpKeys.CurrentID())
-	return httpserver.RunAll(ctx, cfg.ShutdownTimeout, srv, internal)
+	slog.Info("listening", "addr", cfg.Addr, "internal_addr", internalAddr, "metrics_addr", cfg.MetricsAddr, "version", version, "totp_key_id", totpKeys.CurrentID())
+	return httpserver.RunAll(ctx, cfg.ShutdownTimeout, srv, internal, reg.Server(cfg.MetricsAddr))
 }

@@ -18,5 +18,5 @@ COPY --from=build /out/app /app
 # Numeric UID (distroless "nonroot" = 65532): Kubernetes' runAsNonRoot can only
 # verify a numeric user and refuses to start the pod with a named one.
 USER 65532:65532
-EXPOSE 8080
+EXPOSE 8080 9090
 ENTRYPOINT ["/app"]
