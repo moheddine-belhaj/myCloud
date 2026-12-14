@@ -32,8 +32,10 @@ CI runs exactly this on every PR (`.github/workflows/backend.yml`):
 work=$(mktemp -d)
 yq '.spec' mycloud.rules.yaml > "$work/mycloud.yaml"
 cp mycloud.rules.test.yaml "$work/"
-docker run --rm -v "$work:/rules" -w /rules --entrypoint promtool quay.io/prometheus/prometheus:v3.16.0 test rules mycloud.rules.test.yaml
+docker run --rm --user "$(id -u):$(id -g)" -v "$work:/rules" -w /rules --entrypoint promtool quay.io/prometheus/prometheus:v3.16.0 test rules mycloud.rules.test.yaml
 ```
+
+`--user` runs promtool as you: the image's default user (`nobody`) can't read a private `mktemp -d` folder.
 
 ## Add a rule
 

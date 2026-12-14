@@ -155,7 +155,8 @@ jobs:
           work=$(mktemp -d)
           yq '.spec' "$dir/mycloud.rules.yaml" > "$work/mycloud.yaml"
           cp "$dir/mycloud.rules.test.yaml" "$work/"
-          promtool() { docker run --rm -v "$work:/rules" -w /rules --entrypoint promtool quay.io/prometheus/prometheus:v3.16.0 "$@"; }
+          # --user: the image runs as "nobody", which can't read the runner's private mktemp folder.
+          promtool() { docker run --rm --user "$(id -u):$(id -g)" -v "$work:/rules" -w /rules --entrypoint promtool quay.io/prometheus/prometheus:v3.16.0 "$@"; }
           promtool check rules mycloud.yaml
           promtool test rules mycloud.rules.test.yaml
 
