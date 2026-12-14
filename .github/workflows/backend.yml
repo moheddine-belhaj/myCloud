@@ -146,6 +146,18 @@ jobs:
             kubeconform -strict -summary -ignore-missing-schemas -skip CustomResourceDefinition - <<<"$out"
             echo "::endgroup::"
           done
+      - name: Check and unit-test the alert rules
+        # promtool from the same Prometheus version as kube-prometheus-stack. It reads plain rule
+        # files, so the PrometheusRule's .spec is copied next to the tests first.
+        run: |
+          set -euo pipefail
+          dir=deploy/platform/monitoring/rules
+          work=$(mktemp -d)
+          yq '.spec' "$dir/mycloud.rules.yaml" > "$work/mycloud.yaml"
+          cp "$dir/mycloud.rules.test.yaml" "$work/"
+          promtool() { docker run --rm -v "$work:/rules" -w /rules --entrypoint promtool quay.io/prometheus/prometheus:v3.16.0 "$@"; }
+          promtool check rules mycloud.yaml
+          promtool test rules mycloud.rules.test.yaml
 
   build:
     needs: [test, validate-manifests]

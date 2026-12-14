@@ -122,13 +122,59 @@ prometheus:
     probeSelectorNilUsesHelmValues: false
     scrapeConfigSelectorNilUsesHelmValues: false
 
-## Alertmanager runs with the chart's "null" receiver until the alerts PR adds Telegram.
+## Alertmanager → Telegram (M5 PR 4). The bot token and chat ID come from Vault
+## (ExternalSecret alertmanager-telegram), mounted as files; nothing secret is in Git.
 alertmanager:
   alertmanagerSpec:
     retention: 120h
+    secrets:
+      - alertmanager-telegram      # → /etc/alertmanager/secrets/alertmanager-telegram/{bot-token,chat-id}
     resources:
       requests: { cpu: 10m, memory: 32Mi }
       limits: { memory: 96Mi }
+  config:
+    global:
+      resolve_timeout: 5m
+    route:
+      receiver: telegram
+      group_by: [alertname, namespace]
+      group_wait: 30s              # collect alerts that start together into one message
+      group_interval: 5m
+      repeat_interval: 12h         # still firing: remind twice a day, not every 5 minutes
+      routes:
+        - receiver: "null"
+          matchers: ['alertname =~ "Watchdog|InfoInhibitor"']
+        - receiver: "null"
+          matchers: ['severity = "info"']
+    inhibit_rules:
+      # A critical alert hides the warning of the same alert and namespace.
+      - source_matchers: ['severity = "critical"']
+        target_matchers: ['severity = "warning"']
+        equal: [namespace, alertname]
+      # A node that is down hides everything else on it.
+      - source_matchers: ['alertname = "KubeNodeNotReady"']
+        target_matchers: ['severity =~ "warning|critical"', 'alertname != "KubeNodeNotReady"']
+        equal: [node]
+    receivers:
+      - name: "null"
+      - name: telegram
+        telegram_configs:
+          - bot_token_file: /etc/alertmanager/secrets/alertmanager-telegram/bot-token
+            chat_id_file: /etc/alertmanager/secrets/alertmanager-telegram/chat-id
+            parse_mode: HTML
+            send_resolved: true
+            message: '{{ template "mycloud.telegram" . }}'
+    templates:
+      - /etc/alertmanager/config/*.tmpl
+  templateFiles:
+    mycloud.tmpl: |-
+      {{ define "mycloud.telegram" -}}
+      {{ if eq .Status "firing" }}🔴 FIRING{{ else }}✅ RESOLVED{{ end }}: <b>{{ .CommonLabels.alertname | html }}</b>{{ with .CommonLabels.namespace }} · {{ . | html }}{{ end }}
+      {{ range .Alerts -}}
+      {{ if eq .Labels.severity "critical" }}‼️{{ else }}⚠️{{ end }} {{ .Annotations.summary | html }}
+      {{ with .Annotations.description }}<i>{{ . | html }}</i>
+      {{ end }}{{ end -}}
+      {{- end }}
 
 grafana:
   enabled: true

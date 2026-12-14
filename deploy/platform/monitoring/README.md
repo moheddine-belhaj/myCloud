@@ -16,6 +16,8 @@ Three Argo CD apps in `deploy/argocd/platform.yaml`, all in namespace `monitorin
 | `values-kube-prometheus-stack.yaml` | Chart values, trimmed for 2 small nodes. Not part of the Kustomization; Argo CD reads it as `$values`. |
 | `values-loki.yaml` | Loki in one pod (`Monolithic`), logs on a 4 GiB `local-path` volume on `worker1`, 7 days retention, no caches, gateway, canary or ruler. |
 | `values-alloy.yaml` | Alloy as one Deployment: reads container logs through the Kubernetes API (`pods/log`), adds the labels `namespace`, `pod`, `container`, `app`, `node` (and `level` for auth and api), pushes to `loki:3100`. RBAC limited to pods and their logs. |
+| `alertmanager-telegram.externalsecret.yaml` | Telegram bot token and chat ID from Vault `secret/platform/alertmanager` (`bot-token`, `chat-id`) → Secret `alertmanager-telegram`, mounted into Alertmanager as files. |
+| `rules/` | MyCloud alert rules (`PrometheusRule`) and their promtool unit tests. See its README. |
 | `podmonitors.yaml` | Scrape Traefik (`kube-system`, port `metrics` 9100) and cloudflared (`cloudflared`, port `metrics` 2000). |
 | `dashboards/mycloud.json` | The MyCloud dashboard (environment picker, services, auth, edge, PostgreSQL, logs). Generated into the ConfigMap `grafana-dashboard-mycloud` (label `grafana_dashboard=1`), which Grafana's sidecar loads. Edit the JSON in Git: the dashboard is read-only in Grafana. |
 | `kustomization.yaml` | Lists the manifests above and generates the dashboard ConfigMap. |
@@ -35,6 +37,11 @@ What runs:
 | **Total** | | **≈ 1.2 Gi / 2.9 Gi** |
 
 Grafana: `https://grafana.mohedine.dev`, behind Cloudflare Access, then Grafana's own login.
+
+Alerts: Prometheus evaluates the rules (kube-prometheus-stack defaults + `rules/`) every minute, Alertmanager
+groups them by alert and namespace and sends them to Telegram (`alertmanager.config` in
+`values-kube-prometheus-stack.yaml`): `info` alerts and `Watchdog` are dropped, a critical alert hides the
+matching warning, a node that is down hides the alerts of its pods, a firing alert is repeated every 12 hours.
 Why each value is set the way it is: `Milestones/14-m5-monitoring.md`. Setup and checks: `Troubleshooting/monitoring.md`.
 
 Upgrade a chart: bump `targetRevision` of its app in `deploy/argocd/platform.yaml`

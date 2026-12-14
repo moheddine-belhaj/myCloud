@@ -1,0 +1,138 @@
+# Unit tests for mycloud.rules.yaml, run by CI with promtool (see README.md in this folder).
+# CI copies the rules' .spec to mycloud.yaml next to this file.
+rule_files:
+  - mycloud.yaml
+
+evaluation_interval: 1m
+
+tests:
+  - name: target down fires after 5 minutes, not before
+    interval: 1m
+    input_series:
+      - series: 'up{namespace="mycloud-dev", job="auth", service="auth", pod="auth-7d9f", instance="10.42.1.20:9090"}'
+        values: '1 1 0x12'
+    alert_rule_test:
+      - eval_time: 5m
+        alertname: MyCloudTargetDown
+        exp_alerts: []
+      - eval_time: 8m
+        alertname: MyCloudTargetDown
+        exp_alerts:
+          - exp_labels:
+              severity: critical
+              namespace: mycloud-dev
+              job: auth
+              service: auth
+              pod: auth-7d9f
+              instance: 10.42.1.20:9090
+            exp_annotations:
+              summary: "Target auth in mycloud-dev is down"
+              description: "Prometheus gets no metrics from auth-7d9f (10.42.1.20:9090) for 5 minutes: the pod is down, or a NetworkPolicy blocks port metrics."
+
+  - name: 5xx above 5 percent with real traffic
+    interval: 1m
+    input_series:
+      - series: 'mycloud_http_requests_total{namespace="mycloud-prod", service="api", method="GET", route="GET /api/whoami", code="200"}'
+        values: '0+60x30'
+      - series: 'mycloud_http_requests_total{namespace="mycloud-prod", service="api", method="GET", route="GET /api/whoami", code="500"}'
+        values: '0+12x30'
+    alert_rule_test:
+      - eval_time: 20m
+        alertname: MyCloudHighErrorRate
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+              namespace: mycloud-prod
+              service: api
+            exp_annotations:
+              summary: "api in mycloud-prod: 16.67% of requests fail with 5xx"
+              description: "More than 5 % server errors for 10 minutes (ignored below 3 requests per minute). Look at Loki: {namespace=\"mycloud-prod\", app=\"api\", level=\"ERROR\"}."
+
+  - name: 5xx ignored when there is almost no traffic
+    interval: 1m
+    input_series:
+      - series: 'mycloud_http_requests_total{namespace="mycloud-qa", service="api", method="GET", route="GET /api/whoami", code="500"}'
+        values: '0+1x30'
+    alert_rule_test:
+      - eval_time: 20m
+        alertname: MyCloudHighErrorRate
+        exp_alerts: []
+
+  - name: lockout spike
+    interval: 1m
+    input_series:
+      - series: 'mycloud_auth_login_locked_total{namespace="mycloud-prod", service="auth", rule="account_ip"}'
+        values: '0+1x25'
+    alert_rule_test:
+      - eval_time: 20m
+        alertname: MyCloudLoginLockoutSpike
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+              namespace: mycloud-prod
+            exp_annotations:
+              summary: "15 locked login attempts in 15 minutes in mycloud-prod"
+              description: "Many attempts hit the failed-login limiter: likely a password-guessing attempt. Loki: {namespace=\"mycloud-prod\", app=\"auth\"} |= \"login rate limited\"."
+
+  - name: limiter failing open
+    interval: 1m
+    input_series:
+      - series: 'mycloud_auth_ratelimit_errors_total{namespace="mycloud-dev", service="auth", op="check"}'
+        values: '0+1x15'
+    alert_rule_test:
+      - eval_time: 12m
+        alertname: MyCloudRateLimiterDegraded
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+              namespace: mycloud-dev
+            exp_annotations:
+              summary: "Failed-login limiter in mycloud-dev can't reach Redis"
+              description: "auth allows logins without counting them (fail open). Check the Redis pod: k -n mycloud-dev get pods -l app.kubernetes.io/name=redis."
+
+  - name: tunnel down when cloudflared reports nothing
+    interval: 1m
+    input_series:
+      - series: 'up{namespace="monitoring", job="kps-prometheus"}'
+        values: '1x10'
+    alert_rule_test:
+      - eval_time: 7m
+        alertname: MyCloudTunnelDown
+        exp_alerts:
+          - exp_labels:
+              severity: critical
+            exp_annotations:
+              summary: "Cloudflare Tunnel has no connection: the sites are unreachable"
+              description: "No cloudflared pod holds a connection to Cloudflare. k -n cloudflared get pods; k -n cloudflared logs deploy/cloudflared."
+
+  - name: tunnel healthy
+    interval: 1m
+    input_series:
+      - series: 'cloudflared_tunnel_ha_connections{namespace="cloudflared", pod="cloudflared-a"}'
+        values: '4x10'
+    alert_rule_test:
+      - eval_time: 7m
+        alertname: MyCloudTunnelDown
+        exp_alerts: []
+
+  - name: disk above 80 percent
+    interval: 1m
+    input_series:
+      - series: 'node_filesystem_avail_bytes{instance="worker1", job="node-exporter", device="/dev/mapper/ubuntu--vg-ubuntu--lv", fstype="ext4", mountpoint="/"}'
+        values: '10x30'
+      - series: 'node_filesystem_size_bytes{instance="worker1", job="node-exporter", device="/dev/mapper/ubuntu--vg-ubuntu--lv", fstype="ext4", mountpoint="/"}'
+        values: '100x30'
+    alert_rule_test:
+      - eval_time: 20m
+        alertname: MyCloudNodeDiskFilling
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+              instance: worker1
+              job: node-exporter
+              device: /dev/mapper/ubuntu--vg-ubuntu--lv
+              fstype: ext4
+              mountpoint: /
+            exp_annotations:
+              summary: "Disk / on worker1 is 90% full"
+              description: "Above 80 % for 15 minutes. Usual suspects: old container images (k3s crictl rmi --prune), Prometheus or Loki volumes."
