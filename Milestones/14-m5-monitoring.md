@@ -33,7 +33,7 @@ flowchart LR
 | 3 | Logs: Loki (single binary, 7 days) and Alloy |
 | 4 | Alerts: a small rule set, Alertmanager → Telegram |
 
-## PR 1: metrics stack
+## PR 1: metrics stack ✅
 1. Argo CD app `monitoring` (project `platform`), three sources: `deploy/platform/monitoring` (namespaces, ExternalSecret), chart `kube-prometheus-stack` `94.7.1`, and this repo as `$values`. `ServerSideApply=true`: the operator's CRDs are too large for client-side apply.
 2. Two namespaces: `monitoring` enforces Pod Security `restricted`; node-exporter alone runs in `monitoring-node` (`privileged`), because it reads the host's network, processes and disks.
 3. Grafana admin login from Vault (`secret/platform/grafana`) through External Secrets; the ClusterSecretStore now also serves `monitoring`. No persistent volume: dashboards and data sources come from ConfigMaps, so nothing is lost on restart.
@@ -58,5 +58,41 @@ flowchart LR
 Measure after a week and tune: Grafana → *Kubernetes / Compute Resources / Namespace (Pods)* → `monitoring`, and `prometheus_tsdb_head_series` for the number of series.
 
 Done when: app `monitoring` is Synced and Healthy, all pods run, Prometheus targets are up (apart from the app namespaces, which come in PR 2), Grafana opens at `grafana.mohedine.dev` only after Cloudflare Access, and the dashboards *Node Exporter / Nodes* and *Kubernetes / Compute Resources / Cluster* show data.
+
+## PR 2: application metrics
+
+```mermaid
+flowchart LR
+  subgraph envs[mycloud-dev, qa, prod]
+    A[auth<br/>:8080 public · :8081 verify · :9090 metrics]
+    API[api<br/>:8080 public · :9090 metrics]
+    DB[(CNPG db<br/>:9187 exporter)]
+  end
+  T[Traefik :9100] --> P
+  CF[cloudflared :2000] --> P
+  P[Prometheus<br/>monitoring] -->|ServiceMonitor| A
+  P -->|ServiceMonitor| API
+  P -->|PodMonitor| DB
+  P --> G[Grafana: MyCloud dashboard]
+```
+
+1. `backend/internal/metrics` (official `client_golang`, own registry): `mycloud_http_requests_total{method,route,code}`, `mycloud_http_request_duration_seconds{method,route}`, pgx pool gauges, `mycloud_build_info{version}`, Go runtime and process metrics.
+2. `route` is the ServeMux pattern (`POST /api/auth/login`), read from `Request.Pattern` after the handler ran, so raw paths and IDs never become labels; unknown methods become `other`.
+3. A separate listener `METRICS_ADDR` (`:9090`) serves only `GET /metrics`, in auth and api. The public listeners are unchanged.
+4. auth: two counters only it can know, through the `auth.Recorder` interface (the auth package doesn't import Prometheus): `mycloud_auth_login_locked_total{rule}` (429 from the failed-login limiter) and `mycloud_auth_ratelimit_errors_total{op}` (Redis down, limiter failing open).
+5. Chart `service` 0.2.0: `metrics.enabled` adds the port `metrics`, a ServiceMonitor and a NetworkPolicy rule (only Prometheus pods from `monitoring`, only port `metrics`). auth turns it on.
+6. api (Kustomize): port, ServiceMonitor, NetworkPolicy rule. CNPG: a PodMonitor (the Cluster's `enablePodMonitor` is deprecated) and a rule for port 9187.
+7. Traefik and cloudflared: PodMonitors in `deploy/platform/monitoring`.
+8. Dashboard *MyCloud* as code (`dashboards/mycloud.json` → ConfigMap with `grafana_dashboard=1`): environment picker; requests, status codes, p95 per route; login attempts, lockouts, `/verify`, limiter Redis errors, DB connections; Traefik responses (429 = layer 2), tunnel connections; CNPG size and backends.
+
+| What it costs | |
+|---|---|
+| New series | about 1,000 per environment (a dozen routes × 10 latency buckets + counters), plus Traefik and CNPG |
+| App memory | a few MB per pod for the client library |
+| Exposure | none: port 9090 has no Ingress and only Prometheus may connect |
+
+Rollout: the chart and Kustomize changes reach dev, qa and prod on merge, the new images only dev. Until `promote.yml` brings the images to qa and prod, their auth and api targets are down (no listener on 9090 yet); that is expected.
+
+Done when: in dev the targets `auth`, `api`, `db`, `traefik` and `cloudflared` are up, the *MyCloud* dashboard shows traffic, 6 wrong logins show a 429 and one lockout, and a pod in another namespace still can't reach port 9090. Then promote to qa and prod.
 
 Setup and checks: [Troubleshooting/monitoring.md](../Troubleshooting/monitoring.md).
