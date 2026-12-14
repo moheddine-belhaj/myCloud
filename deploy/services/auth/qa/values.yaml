@@ -1,7 +1,7 @@
 # auth in qa. image.tag is written by promote.yml: don't edit by hand.
 environment: qa
 image:
-  tag: sha-a318cfd
+  tag: sha-25696bb
 ingress:
   host: cloud-qa.mohedine.dev
 env:
