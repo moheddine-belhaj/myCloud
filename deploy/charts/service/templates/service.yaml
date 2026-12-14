@@ -17,3 +17,9 @@ spec:
       port: {{ .Values.internalPort }}
       targetPort: internal
     {{- end }}
+    {{- if .Values.metrics.enabled }}
+    # Prometheus only (ServiceMonitor), never routed by an Ingress.
+    - name: metrics
+      port: {{ .Values.metrics.port }}
+      targetPort: metrics
+    {{- end }}

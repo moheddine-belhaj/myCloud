@@ -15,6 +15,14 @@ port: 8080
 # named "internal". The Ingress never routes to it. 0 = off.
 internalPort: 0
 
+# Prometheus metrics (M5): the app always listens on METRICS_ADDR (":9090").
+# enabled adds the container port and Service port "metrics", a ServiceMonitor
+# and, with networkPolicy.enabled, ingress from Prometheus on that port only.
+metrics:
+  enabled: false
+  port: 9090
+  interval: ""             # empty = Prometheus' global interval (60s)
+
 # Secrets with registry credentials, e.g. [{name: ghcr-pull}].
 imagePullSecrets: []
 
@@ -58,12 +66,16 @@ rateLimit:
   burst: 20                # bucket size: short bursts above the average
   sourceHeader: CF-Connecting-IP
 
-# Ingress NetworkPolicy: only the Traefik pods may reach ports http and internal (see README.md).
+# Ingress NetworkPolicy: only the Traefik pods may reach ports http and internal,
+# and only Prometheus may reach port metrics (see README.md).
 networkPolicy:
   enabled: false
   traefikNamespace: kube-system
   traefikLabels:
     app.kubernetes.io/name: traefik
+  prometheusNamespace: monitoring
+  prometheusLabels:
+    app.kubernetes.io/name: prometheus
 
 resources:
   requests: { cpu: 20m, memory: 32Mi }
