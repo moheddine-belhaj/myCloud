@@ -154,6 +154,15 @@ grafana:
     hosts:
       - grafana.mohedine.dev
     path: /
+  # Loki (M5 PR 3), next to the Prometheus data source the chart creates.
+  additionalDataSources:
+    - name: Loki
+      type: loki
+      uid: loki
+      access: proxy
+      url: http://loki.monitoring.svc.cluster.local:3100
+      jsonData:
+        maxLines: 1000
   grafana.ini:
     server:
       root_url: https://grafana.mohedine.dev
