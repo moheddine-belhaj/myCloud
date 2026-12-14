@@ -19,6 +19,10 @@ ingress:
 # In the cluster: http://auth.mycloud-<env>.svc.cluster.local:8081/verify
 internalPort: 8081
 
+# M5: /metrics on port 9090 for Prometheus (ServiceMonitor + NetworkPolicy rule).
+metrics:
+  enabled: true
+
 # M4: auth creates the forwardauth, strip-identity and ratelimit Middlewares for its namespace.
 forwardAuth:
   provide: true
