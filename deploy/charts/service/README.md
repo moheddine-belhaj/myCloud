@@ -13,7 +13,8 @@ Instead of copying Deployment/Service/Ingress YAML per service, a service is jus
   - `service.yaml` – ClusterIP Service in front of the pods; with `internalPort` set, a second port `internal` that no Ingress uses (auth's ForwardAuth endpoint).
   - `ingress.yaml` – Traefik Ingress, rendered only when `ingress.enabled: true`. `ingress.middlewares` adds the `router.middlewares` annotation (`<namespace>-<name>@kubernetescrd`, built by the helper `service.middlewares`).
   - `middlewares.yaml` – only with `forwardAuth.provide: true` (auth): the Traefik Middlewares `forwardauth` and `strip-identity` for the namespace (see below).
-  - `networkpolicy.yaml` – only with `networkPolicy.enabled: true`: the pods accept ingress only from the Traefik pods (`traefikNamespace` + `traefikLabels`), on ports `http` and `internal`.
+  - `networkpolicy.yaml` – only with `networkPolicy.enabled: true`: the pods accept ingress only from the Traefik pods (`traefikNamespace` + `traefikLabels`), on ports `http` and `internal`; with `metrics.enabled` also from the Prometheus pods (`prometheusNamespace` + `prometheusLabels`) on port `metrics` only.
+  - `servicemonitor.yaml` – only with `metrics.enabled: true`: Prometheus scrapes `/metrics` on the Service port `metrics` (see [Metrics](#metrics-m5)).
   - `externalsecret.yaml` – one `ExternalSecret` per `externalSecrets` entry: ESO copies a Vault path into a Secret (sync wave -1, so it exists before the pods start).
 
 ## Templating concepts used
@@ -37,6 +38,19 @@ The auth release creates two Middlewares; any Ingress in the same namespace can 
 | `ratelimit` | token bucket per client IP (`CF-Connecting-IP`): `average` requests per `period` with bursts up to `burst`; above that Traefik answers `429` (values `rateLimit.*`, created with `rateLimit.provide`) |
 
 Order matters: `ratelimit` first (floods never reach ForwardAuth's database lookup), then `strip-identity`, then `forwardauth`. Public routes (auth's login, register) use `ratelimit` and `strip-identity`. Traefik's buckets live in memory: they reset when Traefik restarts, which is fine for a flood limit. How a service reads the headers: `backend/internal/identity/README.md`.
+
+## Metrics (M5)
+
+Every service listens on `METRICS_ADDR` (`:9090`, set by the chart) and serves only `GET /metrics` there.
+`metrics.enabled: true` (auth sets it) adds:
+
+| Object | What |
+|---|---|
+| container port + Service port `metrics` (`9090`) | never used by an Ingress |
+| `ServiceMonitor` | Prometheus scrapes `/metrics` at its global interval (60 s), or `metrics.interval` |
+| NetworkPolicy rule | only pods `app.kubernetes.io/name=prometheus` in `monitoring` may reach port `metrics` |
+
+What the service exports: `backend/internal/metrics/README.md`.
 
 ## Layered values (last wins)
 

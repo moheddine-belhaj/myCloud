@@ -22,11 +22,20 @@ const maxBodyBytes = 1 << 20 // 1 MiB
 type Handler struct {
 	svc     *Service
 	limiter *Limiter
+	rec     Recorder
 }
 
 // NewHandler returns the HTTP layer for svc.
 func NewHandler(svc *Service) *Handler {
-	return &Handler{svc: svc}
+	return &Handler{svc: svc, rec: nopRecorder{}}
+}
+
+// WithRecorder reports lockouts and Redis errors to rec (M5); nil keeps the no-op recorder.
+func (h *Handler) WithRecorder(rec Recorder) *Handler {
+	if rec != nil {
+		h.rec = rec
+	}
+	return h
 }
 
 // WithLimiter turns on failed-login rate limiting (M4); nil keeps it off.
@@ -362,12 +371,14 @@ func writeJSON(w http.ResponseWriter, status int, v any) {
 func (h *Handler) rateLimited(w http.ResponseWriter, r *http.Request, email, ip string) bool {
 	wait, rule, err := h.limiter.Locked(r.Context(), email, ip)
 	if err != nil {
+		h.rec.RateLimitError("check")
 		slog.WarnContext(r.Context(), "rate limit unavailable, allowing request", "err", err)
 		return false
 	}
 	if wait <= 0 {
 		return false
 	}
+	h.rec.LoginLocked(rule)
 	secs := int(math.Ceil(wait.Seconds()))
 	slog.WarnContext(r.Context(), "login rate limited", "ip", ip, "rule", rule, "retry_after_s", secs)
 	w.Header().Set("Retry-After", strconv.Itoa(secs))
@@ -379,6 +390,7 @@ func (h *Handler) rateLimited(w http.ResponseWriter, r *http.Request, email, ip 
 // countFailure records a failed password or code; Redis errors are only logged.
 func (h *Handler) countFailure(r *http.Request, email, ip string) {
 	if err := h.limiter.Fail(r.Context(), email, ip); err != nil {
+		h.rec.RateLimitError("count")
 		slog.WarnContext(r.Context(), "rate limit unavailable, failure not counted", "err", err)
 	}
 }
@@ -386,6 +398,7 @@ func (h *Handler) countFailure(r *http.Request, email, ip string) {
 // resetFailures clears the account+IP counter after a complete login.
 func (h *Handler) resetFailures(r *http.Request, email, ip string) {
 	if err := h.limiter.Reset(r.Context(), email, ip); err != nil {
+		h.rec.RateLimitError("reset")
 		slog.WarnContext(r.Context(), "rate limit unavailable, counter not reset", "err", err)
 	}
 }

@@ -1,4 +1,5 @@
-# Only Traefik may reach api (M4 trust boundary, see ../../base/README.md).
+# Only Traefik may reach api (M4 trust boundary, see ../../base/README.md),
+# and only Prometheus may reach its metrics port (M5).
 apiVersion: networking.k8s.io/v1
 kind: NetworkPolicy
 metadata:
@@ -21,3 +22,12 @@ spec:
               app.kubernetes.io/name: traefik
       ports:
         - port: http
+    - from:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: monitoring
+          podSelector:
+            matchLabels:
+              app.kubernetes.io/name: prometheus
+      ports:
+        - port: metrics

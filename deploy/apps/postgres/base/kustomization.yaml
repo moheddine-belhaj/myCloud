@@ -4,3 +4,4 @@ resources:
   - cluster.yaml
   - databaserole-auth.yaml
   - database-auth.yaml
+  - podmonitor.yaml        # CNPG exporter for Prometheus (M5)

@@ -43,6 +43,10 @@ spec:
             - name: internal
               containerPort: {{ .Values.internalPort }}
             {{- end }}
+            {{- if .Values.metrics.enabled }}
+            - name: metrics
+              containerPort: {{ .Values.metrics.port }}
+            {{- end }}
           env:
             - name: ADDR
               value: ":{{ .Values.port }}"
@@ -50,6 +54,8 @@ spec:
             - name: INTERNAL_ADDR
               value: ":{{ .Values.internalPort }}"
             {{- end }}
+            - name: METRICS_ADDR
+              value: ":{{ .Values.metrics.port }}"
             {{- if .Values.database.enabled }}
             - name: DB_USER
               valueFrom:

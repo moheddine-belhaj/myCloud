@@ -11,6 +11,7 @@ import (
 // Config holds all settings the API needs at startup.
 type Config struct {
 	Addr            string        // listen address, e.g. ":8080"
+	MetricsAddr     string        // cluster-only Prometheus listener, e.g. ":9090"
 	ShutdownTimeout time.Duration // max time to drain in-flight requests on SIGTERM
 	DatabaseURL     string        // PostgreSQL connection string; contains the password, never log it
 }
@@ -20,6 +21,7 @@ type Config struct {
 func Load() (Config, error) {
 	cfg := Config{
 		Addr:            getenv("ADDR", ":8080"),
+		MetricsAddr:     getenv("METRICS_ADDR", ":9090"),
 		ShutdownTimeout: 20 * time.Second,
 		DatabaseURL:     os.Getenv("DATABASE_URL"),
 	}

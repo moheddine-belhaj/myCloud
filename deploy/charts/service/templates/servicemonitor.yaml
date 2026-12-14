@@ -1,0 +1,19 @@
+{{- if .Values.metrics.enabled }}
+# Prometheus (kube-prometheus-stack) picks up ServiceMonitors from every namespace.
+apiVersion: monitoring.coreos.com/v1
+kind: ServiceMonitor
+metadata:
+  name: {{ include "service.name" . }}
+  labels:
+    {{- include "service.labels" . | nindent 4 }}
+spec:
+  selector:
+    matchLabels:
+      {{- include "service.selectorLabels" . | nindent 6 }}
+  endpoints:
+    - port: metrics
+      path: /metrics
+      {{- with .Values.metrics.interval }}
+      interval: {{ . }}
+      {{- end }}
+{{- end }}

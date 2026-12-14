@@ -1,4 +1,4 @@
-# Monitoring (M5 PR 1)
+# Monitoring (M5)
 
 kube-prometheus-stack in namespaces `monitoring` and `monitoring-node`, Argo CD app `monitoring`.
 Design: `Milestones/14-m5-monitoring.md`. Files: `deploy/platform/monitoring/`.
@@ -75,3 +75,58 @@ Dashboards to check: *Node Exporter / Nodes*, *Kubernetes / Compute Resources / 
 | Cloudflare error 1033 or 404 on `grafana.mohedine.dev` | Public hostname missing, or the Ingress isn't there | Step 2; `k -n monitoring get ingress` |
 | API server dashboard: latency panels empty | Histograms dropped on purpose | Expected (see the milestone) |
 | No metrics from auth, api, Redis or Postgres | Not scraped yet, and the app namespaces deny all ingress | PR 2 adds ServiceMonitors and NetworkPolicies for scraping |
+
+## 6. Application metrics (PR 2)
+
+Once, before the PR: add the Prometheus client to the module (it updates `go.mod` and `go.sum`):
+
+```bash
+cd backend
+go get github.com/prometheus/client_golang@v1.25.0
+go mod tidy
+go test ./...
+```
+
+After the merge, CI builds new images and Argo CD deploys them to dev. Check in dev first:
+
+```bash
+k -n mycloud-dev get servicemonitor,podmonitor          # auth, api, db
+k -n kube-system get podmonitor traefik
+k -n cloudflared get podmonitor cloudflared
+k -n mycloud-dev get networkpolicy auth api db -o yaml | grep -B2 -A8 prometheus
+```
+
+`/metrics` from inside the pod network is blocked on purpose; read it through a port-forward (not the pod network):
+
+```bash
+k -n mycloud-dev port-forward deploy/auth 9090:9090
+curl -s localhost:9090/metrics | grep '^mycloud_'
+```
+
+Prometheus (`k -n monitoring port-forward svc/prometheus-operated 9090`, use another local port if 9090 is busy):
+
+| Query | Expect |
+|---|---|
+| `up{namespace="mycloud-dev"}` | `auth`, `api`, `db` = 1 |
+| `up{job=~".*traefik.*\|.*cloudflared.*"}` | 1 per pod |
+| `sum by (route, code) (mycloud_http_requests_total{namespace="mycloud-dev"})` | routes as patterns, never raw IDs |
+| `mycloud_auth_login_locked_total` | 0 for each rule until a lockout |
+
+Lockout test (dev): 6 wrong passwords for one account, then the *MyCloud* dashboard → *Login attempts by status* shows five 401 and one 429, *Locked logins by rule* shows `account_ip` once (`auth unlock` clears it, see `rate_limiting.md`).
+
+Still blocked for everyone else:
+
+```bash
+k -n default run np-test --rm -it --restart=Never --image=curlimages/curl -- \
+  curl -s -m 5 http://auth.mycloud-dev.svc.cluster.local:9090/metrics   # times out: exit 28
+```
+
+Then promote dev → qa → prod as usual; qa and prod auth/api targets are down until their images have the metrics listener.
+
+| Symptom | Cause | Fix |
+|---|---|---|
+| Target `auth` or `api` down with `connection refused` | The pod runs an image older than PR 2 | Expected in qa/prod until promoted; in dev check `k -n mycloud-dev get deploy auth -o jsonpath='{..image}'` |
+| Target down with `context deadline exceeded` | NetworkPolicy has no rule for Prometheus | `k -n mycloud-dev describe networkpolicy auth`: the rule must select namespace `monitoring` and pods `app.kubernetes.io/name=prometheus` |
+| No `traefik` target | Traefik's container port isn't named `metrics` | `k -n kube-system get pod -l app.kubernetes.io/name=traefik -o jsonpath='{..ports}'` and fix the PodMonitor port |
+| Dashboard *MyCloud* missing | ConfigMap not labelled or not synced | `k -n monitoring get cm grafana-dashboard-mycloud --show-labels`; Grafana sidecar logs: `k -n monitoring logs deploy/kps-grafana -c grafana-sc-dashboard` |
+| Environment picker empty | No `mycloud_build_info` scraped yet | Check the targets above |

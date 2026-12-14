@@ -11,3 +11,6 @@ spec:
     - name: http
       port: 80
       targetPort: http
+    - name: metrics          # Prometheus only, never routed by an Ingress
+      port: 9090
+      targetPort: metrics

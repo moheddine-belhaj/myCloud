@@ -1,0 +1,14 @@
+# Prometheus scrapes the CNPG exporter of cluster "db" (port 9187, named "metrics") (M5).
+# Written by hand: the Cluster's monitoring.enablePodMonitor is deprecated in CNPG.
+apiVersion: monitoring.coreos.com/v1
+kind: PodMonitor
+metadata:
+  name: db
+  labels:
+    app.kubernetes.io/name: db
+spec:
+  selector:
+    matchLabels:
+      cnpg.io/cluster: db
+  podMetricsEndpoints:
+    - port: metrics
