@@ -58,6 +58,7 @@ In Prometheus:
 | `up == 0` | empty (all targets up) |
 | `prometheus_tsdb_head_series` | the number of series; write it down, it is the baseline for tuning |
 | `sum by (pod) (container_memory_working_set_bytes{namespace=~"monitoring.*", container!=""})` | close to the requests in the README |
+| `prometheus_tsdb_storage_blocks_bytes + prometheus_tsdb_wal_storage_size_bytes` | disk used by Prometheus (the image has no `df`); stays under the 6 GB cap |
 
 Grafana: open `https://grafana.mohedine.dev` → Cloudflare Access → Grafana login
 (`vault kv get -field=admin-user secret/platform/grafana`, then `-field=admin-password`, copied, not shown on screen).
@@ -70,6 +71,7 @@ Dashboards to check: *Node Exporter / Nodes*, *Kubernetes / Compute Resources / 
 | App `monitoring` fails with `metadata.annotations: Too long` | CRDs applied client-side | `ServerSideApply=true` must be in the app's `syncOptions`; re-apply `platform.yaml` |
 | Grafana pod `CreateContainerConfigError` | Secret `grafana-admin` not there yet | `k -n monitoring describe externalsecret grafana-admin`: wrong Vault path or keys, or `monitoring` missing in the ClusterSecretStore `conditions` (app `secret-store` not synced) |
 | Pods not created, events say `violates PodSecurity "restricted"` | A chart pod without a restricted security context | `k -n monitoring get events \| grep -i podsecurity`; node-exporter belongs in `monitoring-node` (`prometheus-node-exporter.namespaceOverride`) |
+| node-exporter `CrashLoopBackOff`, log `flag 'collector.filesystem…' cannot be repeated` | A flag set in `extraArgs` that the chart already sets in `defaultArgs` | Override such flags in `prometheus-node-exporter.defaultArgs`, never repeat them in `extraArgs` |
 | `prometheus-kps-0` Pending | Node name isn't `worker1`, or the volume can't be created | `k -n monitoring describe pod prometheus-kps-0`; fix `nodeSelector` in the values |
 | Prometheus `OOMKilled` | More series than expected | Check `prometheus_tsdb_head_series` and the top metrics (`topk(10, count by (__name__)({__name__=~".+"}))`), drop what is unused or raise the 900 Mi limit |
 | Cloudflare error 1033 or 404 on `grafana.mohedine.dev` | Public hostname missing, or the Ingress isn't there | Step 2; `k -n monitoring get ingress` |

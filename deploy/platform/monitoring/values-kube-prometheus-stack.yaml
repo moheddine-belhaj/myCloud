@@ -190,9 +190,12 @@ prometheus-node-exporter:
   resources:
     requests: { cpu: 10m, memory: 24Mi }
     limits: { memory: 64Mi }
-  extraArgs:
+  # defaultArgs replaces the chart's two filesystem flags; repeating them in extraArgs
+  # makes node-exporter exit with "flag ... cannot be repeated".
+  defaultArgs:
     - --collector.filesystem.mount-points-exclude=^/(dev|proc|sys|run|var/lib/kubelet|var/lib/rancher/k3s/agent/containerd)($|/)
-    - --collector.filesystem.fs-types-exclude=^(autofs|binfmt_misc|bpf|cgroup2?|configfs|debugfs|devpts|devtmpfs|efivarfs|fusectl|hugetlbfs|mqueue|nsfs|overlay|proc|procfs|pstore|rpc_pipefs|securityfs|squashfs|sysfs|tmpfs|tracefs)$
+    - --collector.filesystem.fs-types-exclude=^(autofs|binfmt_misc|bpf|cgroup2?|configfs|debugfs|devpts|devtmpfs|efivarfs|erofs|fusectl|hugetlbfs|iso9660|mqueue|nsfs|overlay|proc|procfs|pstore|rpc_pipefs|securityfs|selinuxfs|squashfs|sysfs|tmpfs|tracefs)$
+  extraArgs:
     - --collector.netclass.ignored-devices=^(veth.*|lo)$
     - --collector.netdev.device-exclude=^(veth.*|lo)$
     - --no-collector.arp
