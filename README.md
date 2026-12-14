@@ -13,7 +13,7 @@ setup, all built and run from a home lab.
 > `/version`), CloudNativePG Postgres, Vault-backed secrets and the first part of the auth service
 > (invite registration, login, logout, sessions, admin invites, TOTP 2FA with recovery codes) are in place.
 > ForwardAuth (trusted identity at the edge) and three-layer rate limiting (Cloudflare, Traefik,
-> auth + Redis) are done; monitoring with Prometheus and Grafana is in progress (M5). Features are added phase by phase (see [Roadmap](#roadmap)).
+> auth + Redis) are done; monitoring with Prometheus, Loki and Grafana is in progress (M5). Features are added phase by phase (see [Roadmap](#roadmap)).
 
 ## Tech stack
 
@@ -35,7 +35,7 @@ setup, all built and run from a home lab.
 | Secrets | HashiCorp Vault (self-hosted on a VPS) + External Secrets Operator |
 | Networking | Cloudflare (DNS, WAF, Tunnel, rate-limit rule), Tailscale (admin access) |
 | Edge auth / limits | Traefik ForwardAuth, `RateLimit` and strip-identity middlewares, NetworkPolicies |
-| Observability | Prometheus, Alertmanager, Grafana (kube-prometheus-stack, trimmed for k3s); Loki planned |
+| Observability | Prometheus, Alertmanager, Grafana (kube-prometheus-stack, trimmed for k3s); Loki + Alloy for logs |
 
 ## Architecture
 

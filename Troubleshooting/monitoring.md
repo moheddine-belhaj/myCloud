@@ -132,3 +132,44 @@ Then promote dev → qa → prod as usual; qa and prod auth/api targets are down
 | No `traefik` target | Traefik's container port isn't named `metrics` | `k -n kube-system get pod -l app.kubernetes.io/name=traefik -o jsonpath='{..ports}'` and fix the PodMonitor port |
 | Dashboard *MyCloud* missing | ConfigMap not labelled or not synced | `k -n monitoring get cm grafana-dashboard-mycloud --show-labels`; Grafana sidecar logs: `k -n monitoring logs deploy/kps-grafana -c grafana-sc-dashboard` |
 | Environment picker empty | No `mycloud_build_info` scraped yet | Check the targets above |
+
+## 7. Logs (PR 3)
+
+After the merge, apply the platform apps again (two new apps, `loki` and `alloy`):
+
+```bash
+k apply -f deploy/argocd/platform.yaml
+k -n argocd get application loki alloy                  # Synced, Healthy
+k -n monitoring get pods -l app.kubernetes.io/name=loki -o wide    # loki-0 on worker1
+k -n monitoring get pods -l app.kubernetes.io/name=alloy
+k -n monitoring get pvc storage-loki-0                  # 4Gi, Bound
+k -n monitoring top pods | grep -E 'loki|alloy'
+```
+
+Alloy's own view of the pipeline (green components, number of targets):
+
+```bash
+k -n monitoring port-forward svc/alloy 12345   # http://localhost:12345
+```
+
+In Grafana → Explore → data source **Loki**:
+
+| LogQL | Expect |
+|---|---|
+| `{namespace="mycloud-dev", app="auth"}` | auth's JSON log lines |
+| `{namespace=~"mycloud-.*", level="ERROR"}` | only errors (empty is good) |
+| `{namespace="mycloud-dev", app="auth"} \|= "rate limit"` | lockouts and limiter warnings |
+| `{namespace="mycloud-dev", app="auth"} \| json \| msg="login rate limited"` | parsed JSON fields (`ip`, `rule`, `retry_after_s`), filtered |
+| `sum by (namespace) (rate({namespace=~".+"}[5m]))` | log lines per second per namespace |
+
+Loki's disk use: `k -n monitoring exec loki-0 -c loki -- du -sh /var/loki` (if the image has no `du`, Explore → Loki → *Query stats*, or on worker1 `sudo du -sh /var/lib/rancher/k3s/storage/*loki*`).
+
+| Symptom | Cause | Fix |
+|---|---|---|
+| App `loki` fails to render: `You must provide a schema_config` or a replica error | Values changed against the chart's checks | Keep `deploymentMode: Monolithic`, `singleBinary.replicas: 1`, `backend/read/write.replicas: 0`, `test.enabled: false` |
+| `loki-0` Pending | Node name, or the volume can't be created | `k -n monitoring describe pod loki-0` |
+| Alloy pod `CrashLoopBackOff` | Syntax error in the Alloy config (`values-alloy.yaml`) | `k -n monitoring logs deploy/alloy -c alloy` names the line |
+| Alloy runs, but Explore shows nothing | Push to Loki fails, or RBAC | Alloy logs: `403` on `pods/log` = RBAC (`k auth can-i get pods/log --as=system:serviceaccount:monitoring:alloy -A`); connection refused = Loki not ready |
+| `entry too far behind` / `rate limit exceeded` in Alloy logs | Old lines after a restart, or a log flood | Old lines: harmless, Loki rejects lines older than 7 days. Flood: find the namespace with the query above |
+| No `level` label | Logs aren't JSON, or the pod lacks `app.kubernetes.io/name=auth|api` | Only auth and api are parsed; others are searched with `\|= "error"` |
+| Loki data source missing in Grafana | The data source ConfigMap changed, Grafana didn't reload it | `k -n monitoring get cm -l grafana_datasource=1 -o yaml \| grep -A3 Loki`, then `k -n monitoring rollout restart deploy/kps-grafana` |
