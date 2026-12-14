@@ -1,0 +1,119 @@
+# Grafana Alloy: one pod reads every container's logs through the Kubernetes API and
+# pushes them to Loki. No DaemonSet and no host paths, so it runs under Pod Security
+# "restricted". Why: Milestones/14-m5-monitoring.md (PR 3).
+
+crds:
+  create: false                # PodLogs CRD not used
+
+controller:
+  type: deployment
+  replicas: 1
+  volumes:
+    extra:
+      - name: storage
+        emptyDir:
+          sizeLimit: 256Mi
+
+alloy:
+  enableReporting: false
+  storagePath: /tmp/alloy      # read positions; on the emptyDir below
+  mounts:
+    extra:
+      - name: storage
+        mountPath: /tmp/alloy
+  resources:
+    requests: { cpu: 20m, memory: 96Mi }
+    limits: { memory: 256Mi }
+  securityContext:             # the image's non-root "alloy" user
+    runAsNonRoot: true
+    runAsUser: 473
+    runAsGroup: 473
+    allowPrivilegeEscalation: false
+    readOnlyRootFilesystem: true
+    capabilities:
+      drop: [ALL]
+    seccompProfile:
+      type: RuntimeDefault
+  configMap:
+    content: |
+      // Every running pod in the cluster, one target per container.
+      discovery.kubernetes "pods" {
+        role = "pod"
+      }
+
+      // Labels kept in Loki: few and bounded (no pod IPs, no hashes).
+      discovery.relabel "pods" {
+        targets = discovery.kubernetes.pods.targets
+
+        rule {
+          source_labels = ["__meta_kubernetes_pod_phase"]
+          regex         = "Pending|Unknown"
+          action        = "drop"
+        }
+        rule {
+          source_labels = ["__meta_kubernetes_namespace"]
+          target_label  = "namespace"
+        }
+        rule {
+          source_labels = ["__meta_kubernetes_pod_name"]
+          target_label  = "pod"
+        }
+        rule {
+          source_labels = ["__meta_kubernetes_pod_container_name"]
+          target_label  = "container"
+        }
+        rule {
+          source_labels = ["__meta_kubernetes_pod_label_app_kubernetes_io_name"]
+          target_label  = "app"
+        }
+        rule {
+          source_labels = ["__meta_kubernetes_pod_node_name"]
+          target_label  = "node"
+        }
+      }
+
+      // Tail through the API server (pods/log); duplicates per port are tailed once.
+      loki.source.kubernetes "pods" {
+        targets    = discovery.relabel.pods.output
+        forward_to = [loki.process.pods.receiver]
+      }
+
+      // auth and api log JSON (slog): turn "level" into a label for fast error queries.
+      loki.process "pods" {
+        stage.match {
+          selector = "{namespace=~\"mycloud-.*\", app=~\"auth|api\"}"
+
+          stage.json {
+            expressions = { level = "level" }
+          }
+          stage.labels {
+            values = { level = "" }
+          }
+        }
+        forward_to = [loki.write.loki.receiver]
+      }
+
+      loki.write "loki" {
+        endpoint {
+          url = "http://loki.monitoring.svc.cluster.local:3100/loki/api/v1/push"
+        }
+      }
+
+configReloader:
+  resources:
+    requests: { cpu: 5m, memory: 16Mi }
+    limits: { memory: 48Mi }
+
+## Least privilege: list and watch pods, read their logs. The chart default also reads
+## Secrets and ConfigMaps cluster-wide, which log collection doesn't need.
+## (The chart prints both lists into one ClusterRole; neither may be empty.)
+rbac:
+  create: true
+  rules:
+    - apiGroups: [""]
+      resources: ["pods"]
+      verbs: ["get", "list", "watch"]
+  clusterRules:
+    - apiGroups: [""]
+      resources: ["pods/log"]
+      verbs: ["get"]

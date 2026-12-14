@@ -1,16 +1,23 @@
 # monitoring
 
-Metrics for the whole cluster: one stack for dev, qa and prod (told apart by the `namespace` label).
-Argo CD app `monitoring` (in `deploy/argocd/platform.yaml`) has three sources: this folder (Kustomize),
-the `kube-prometheus-stack` chart (pinned version) and this repo again as `$values`.
+Metrics and logs for the whole cluster: one stack for dev, qa and prod (told apart by the `namespace` label).
+Three Argo CD apps in `deploy/argocd/platform.yaml`, all in namespace `monitoring`:
+
+| App | Sources |
+|---|---|
+| `monitoring` | this folder (Kustomize) + chart `kube-prometheus-stack` + this repo as `$values` |
+| `loki` | chart `loki` (grafana-community) + `values-loki.yaml` |
+| `alloy` | chart `alloy` (grafana) + `values-alloy.yaml` (the Alloy pipeline is inside) |
 
 | File | What |
 |---|---|
 | `namespaces.yaml` | `monitoring` (Pod Security `restricted`) and `monitoring-node` (`privileged`, node-exporter only: it needs host network, PIDs and root filesystem). |
 | `grafana-admin.externalsecret.yaml` | Grafana admin login from Vault `secret/platform/grafana` (`admin-user`, `admin-password`) → Secret `grafana-admin`. |
 | `values-kube-prometheus-stack.yaml` | Chart values, trimmed for 2 small nodes. Not part of the Kustomization; Argo CD reads it as `$values`. |
+| `values-loki.yaml` | Loki in one pod (`Monolithic`), logs on a 4 GiB `local-path` volume on `worker1`, 7 days retention, no caches, gateway, canary or ruler. |
+| `values-alloy.yaml` | Alloy as one Deployment: reads container logs through the Kubernetes API (`pods/log`), adds the labels `namespace`, `pod`, `container`, `app`, `node` (and `level` for auth and api), pushes to `loki:3100`. RBAC limited to pods and their logs. |
 | `podmonitors.yaml` | Scrape Traefik (`kube-system`, port `metrics` 9100) and cloudflared (`cloudflared`, port `metrics` 2000). |
-| `dashboards/mycloud.json` | The MyCloud dashboard (environment picker, services, auth, edge, PostgreSQL). Generated into the ConfigMap `grafana-dashboard-mycloud` (label `grafana_dashboard=1`), which Grafana's sidecar loads. Edit the JSON in Git: the dashboard is read-only in Grafana. |
+| `dashboards/mycloud.json` | The MyCloud dashboard (environment picker, services, auth, edge, PostgreSQL, logs). Generated into the ConfigMap `grafana-dashboard-mycloud` (label `grafana_dashboard=1`), which Grafana's sidecar loads. Edit the JSON in Git: the dashboard is read-only in Grafana. |
 | `kustomization.yaml` | Lists the manifests above and generates the dashboard ConfigMap. |
 
 What runs:
@@ -23,10 +30,12 @@ What runs:
 | kube-state-metrics | `monitoring` | 48 Mi / 128 Mi |
 | Grafana (+ 2 sidecars for dashboards and data sources) | `monitoring` | 256 Mi / 704 Mi |
 | node-exporter, one per node | `monitoring-node` | 2 × 24 Mi / 2 × 64 Mi |
-| **Total** | | **≈ 0.9 Gi / 2.1 Gi** |
+| Loki, on `worker1`, 4 GiB volume | `monitoring` | 192 Mi / 512 Mi |
+| Alloy (+ config reloader) | `monitoring` | 112 Mi / 304 Mi |
+| **Total** | | **≈ 1.2 Gi / 2.9 Gi** |
 
 Grafana: `https://grafana.mohedine.dev`, behind Cloudflare Access, then Grafana's own login.
 Why each value is set the way it is: `Milestones/14-m5-monitoring.md`. Setup and checks: `Troubleshooting/monitoring.md`.
 
-Upgrade the chart: bump `targetRevision` of the `monitoring` app in `deploy/argocd/platform.yaml`
-(CI renders the new version with these values), read the chart's upgrade notes for CRD changes.
+Upgrade a chart: bump `targetRevision` of its app in `deploy/argocd/platform.yaml`
+(CI renders all three with these values), read the chart's upgrade notes first (CRDs for kube-prometheus-stack, schema for Loki).

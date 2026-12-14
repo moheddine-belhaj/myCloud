@@ -59,7 +59,7 @@ Measure after a week and tune: Grafana → *Kubernetes / Compute Resources / Nam
 
 Done when: app `monitoring` is Synced and Healthy, all pods run, Prometheus targets are up (apart from the app namespaces, which come in PR 2), Grafana opens at `grafana.mohedine.dev` only after Cloudflare Access, and the dashboards *Node Exporter / Nodes* and *Kubernetes / Compute Resources / Cluster* show data.
 
-## PR 2: application metrics
+## PR 2: application metrics ✅
 
 ```mermaid
 flowchart LR
@@ -94,5 +94,36 @@ flowchart LR
 Rollout: the chart and Kustomize changes reach dev, qa and prod on merge, the new images only dev. Until `promote.yml` brings the images to qa and prod, their auth and api targets are down (no listener on 9090 yet); that is expected.
 
 Done when: in dev the targets `auth`, `api`, `db`, `traefik` and `cloudflared` are up, the *MyCloud* dashboard shows traffic, 6 wrong logins show a 429 and one lockout, and a pod in another namespace still can't reach port 9090. Then promote to qa and prod.
+
+## PR 3: logs
+
+```mermaid
+flowchart LR
+  subgraph nodes[cp1, worker1]
+    PODS[every container's stdout]
+  end
+  API[k3s API server<br/>pods/log] --> AL[Alloy<br/>1 pod, monitoring]
+  PODS --> API
+  AL -->|labels: namespace, pod, container, app, node, level| L[(Loki<br/>1 pod, worker1<br/>4 GiB, 7 days)]
+  L --> G[Grafana<br/>Explore + MyCloud dashboard]
+```
+
+1. Loki from the **grafana-community** chart (`22.0.1`, Loki 3.7): the OSS chart moved there in March 2026; `grafana/loki` keeps the enterprise one.
+2. `Monolithic` mode: one pod does everything, logs on a 4 GiB `local-path` volume on `worker1`, TSDB index, schema v13.
+3. Retention 7 days: `limits_config.retention_period: 168h`, deleted by the compactor (`retention_enabled`).
+4. Off: memcached caches (they reserve GBs of memory by default), the nginx gateway, the canary, the ruler and its sidecar, the Helm test, usage reporting.
+5. Alloy as **one Deployment reading logs through the Kubernetes API** (`loki.source.kubernetes`), not a DaemonSet reading `/var/log/pods`: no host paths, so it runs under Pod Security `restricted`, and one pod instead of two. Fine for two nodes; a big cluster would read files instead.
+6. Labels kept small and bounded: `namespace`, `pod`, `container`, `app`, `node`, plus `level` (`INFO`, `WARN`, `ERROR`) parsed from the JSON logs of auth and api. Everything else stays in the log line and is searched with LogQL.
+7. Alloy RBAC: list and watch pods, read `pods/log`. The chart's default role also reads every Secret and ConfigMap in the cluster; log collection doesn't need that.
+8. Grafana: data source `Loki` (uid `loki`); the MyCloud dashboard gets a Logs row: log lines by level, and the warnings and errors of auth and api.
+9. CI renders all three charts (kube-prometheus-stack, Loki, Alloy) with our values.
+
+| What it costs | |
+|---|---|
+| Memory | Loki 192 Mi requested (limit 512 Mi), Alloy 112 Mi (limit 304 Mi) |
+| Disk | at most 4 GiB on `worker1`; a few hundred MB a week at current traffic |
+| API server | one log stream per container, opened by Alloy |
+
+Done when: apps `loki` and `alloy` are Synced and Healthy; Grafana → Explore → Loki → `{namespace="mycloud-dev", app="auth"}` shows auth's logs; `{level="ERROR"}` returns only errors; the MyCloud dashboard's Logs row has data.
 
 Setup and checks: [Troubleshooting/monitoring.md](../Troubleshooting/monitoring.md).

@@ -10,6 +10,8 @@ spec:
     - https://cloudnative-pg.github.io/charts
     - https://charts.external-secrets.io
     - https://prometheus-community.github.io/helm-charts
+    - https://grafana-community.github.io/helm-charts   # Loki (OSS chart moved here in 2026)
+    - https://grafana.github.io/helm-charts             # Alloy
   destinations:
     - server: https://kubernetes.default.svc
       namespace: cloudflared
@@ -172,6 +174,72 @@ spec:
       - ServerSideApply=true   # the Prometheus Operator CRDs are too large for client-side apply
       # The ExternalSecret kind exists already, but keep the first sync from failing on a fresh cluster.
       - SkipDryRunOnMissingResource=true
+    retry:
+      limit: 10
+      backoff: { duration: 15s, factor: 2, maxDuration: 5m }
+---
+# Logs (M5 PR 3): Loki, one pod, 7 days on worker1. Values: deploy/platform/monitoring/values-loki.yaml.
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: loki
+  namespace: argocd
+spec:
+  project: platform
+  sources:
+    - repoURL: https://grafana-community.github.io/helm-charts
+      chart: loki
+      targetRevision: 22.0.1
+      helm:
+        releaseName: loki
+        valueFiles:
+          - $values/deploy/platform/monitoring/values-loki.yaml
+    - repoURL: https://github.com/moheddine-belhaj/myCloud.git
+      targetRevision: main
+      ref: values
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: monitoring
+  syncPolicy:
+    automated:
+      prune: true
+      selfHeal: true
+    syncOptions:
+      - ServerSideApply=true
+    retry:
+      limit: 10
+      backoff: { duration: 15s, factor: 2, maxDuration: 5m }
+
+---
+# Logs (M5 PR 3): Grafana Alloy, one pod tailing pod logs through the API into Loki.
+# Values (with the Alloy config): deploy/platform/monitoring/values-alloy.yaml.
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: alloy
+  namespace: argocd
+spec:
+  project: platform
+  sources:
+    - repoURL: https://grafana.github.io/helm-charts
+      chart: alloy
+      targetRevision: 1.16.0
+      helm:
+        releaseName: alloy
+        valueFiles:
+          - $values/deploy/platform/monitoring/values-alloy.yaml
+    - repoURL: https://github.com/moheddine-belhaj/myCloud.git
+      targetRevision: main
+      ref: values
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: monitoring
+  syncPolicy:
+    automated:
+      prune: true
+      selfHeal: true
+    syncOptions:
+      - ServerSideApply=true
     retry:
       limit: 10
       backoff: { duration: 15s, factor: 2, maxDuration: 5m }
