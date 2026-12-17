@@ -1,0 +1,11 @@
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: {{ include "tenant.namespace" . }}
+  labels:
+    {{- include "tenant.labels" . | nindent 4 }}
+    mycloud.dev/tenant: "true"
+    pod-security.kubernetes.io/enforce: {{ .Values.podSecurity }}
+    pod-security.kubernetes.io/enforce-version: latest
+    pod-security.kubernetes.io/warn: {{ .Values.podSecurity }}
+    pod-security.kubernetes.io/audit: {{ .Values.podSecurity }}

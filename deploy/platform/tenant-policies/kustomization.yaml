@@ -1,0 +1,5 @@
+# Cluster-wide admission rules for tenant namespaces (M6). Argo CD app tenant-policies (platform).
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources:
+  - validatingadmissionpolicies.yaml

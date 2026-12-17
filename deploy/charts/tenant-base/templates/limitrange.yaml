@@ -1,0 +1,24 @@
+apiVersion: v1
+kind: LimitRange
+metadata:
+  name: tenant
+  namespace: {{ include "tenant.namespace" . }}
+  labels:
+    {{- include "tenant.labels" . | nindent 4 }}
+spec:
+  limits:
+    - type: Container
+      defaultRequest:
+        cpu: {{ .Values.limits.defaultRequestCpu | quote }}
+        memory: {{ .Values.limits.defaultRequestMemory | quote }}
+        ephemeral-storage: {{ .Values.limits.defaultRequestEphemeralStorage | quote }}
+      default:
+        memory: {{ .Values.limits.defaultLimitMemory | quote }}
+        ephemeral-storage: {{ .Values.limits.defaultLimitEphemeralStorage | quote }}
+      max:
+        cpu: {{ .Values.limits.maxCpu | quote }}
+        memory: {{ .Values.limits.maxMemory | quote }}
+        ephemeral-storage: {{ .Values.limits.maxEphemeralStorage | quote }}
+    - type: PersistentVolumeClaim
+      max:
+        storage: {{ .Values.limits.maxStorage | quote }}

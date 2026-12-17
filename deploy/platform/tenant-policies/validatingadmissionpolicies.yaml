@@ -1,0 +1,80 @@
+# Admission rules for every namespace labelled mycloud.dev/tenant=true (M6 PR 1).
+# Built into the API server (ValidatingAdmissionPolicy, CEL), no extra controller.
+# They hold even if a tenant chart or the provisioner has a bug. See README.md.
+
+# 1. Only allow-listed images: the official Node.js images and CloudNativePG
+#    (Postgres plus the instance manager that runs as an init container).
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingAdmissionPolicy
+metadata:
+  name: tenant-allowed-images
+spec:
+  failurePolicy: Fail
+  matchConstraints:
+    resourceRules:
+      - apiGroups: [""]
+        apiVersions: ["v1"]
+        operations: ["CREATE", "UPDATE"]
+        resources: ["pods"]
+  variables:
+    - name: images
+      expression: >-
+        object.spec.containers.map(c, c.image)
+        + (has(object.spec.initContainers) ? object.spec.initContainers.map(c, c.image) : [])
+        + (has(object.spec.ephemeralContainers) ? object.spec.ephemeralContainers.map(c, c.image) : [])
+    - name: denied
+      expression: >-
+        variables.images.filter(i,
+          !i.startsWith('docker.io/library/node:') &&
+          !i.startsWith('ghcr.io/cloudnative-pg/'))
+  validations:
+    - expression: size(variables.denied) == 0
+      messageExpression: "'image not allowed in a tenant namespace: ' + variables.denied.join(', ')"
+      reason: Forbidden
+---
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingAdmissionPolicyBinding
+metadata:
+  name: tenant-allowed-images
+spec:
+  policyName: tenant-allowed-images
+  validationActions: [Deny]
+  matchResources:
+    namespaceSelector:
+      matchLabels:
+        mycloud.dev/tenant: "true"
+---
+# 2. Services stay inside the cluster: ClusterIP only (k3s' ServiceLB would open a port
+#    on every node for type LoadBalancer), and no externalIPs (CVE-2020-8554: a Service
+#    with externalIPs can capture traffic meant for other addresses).
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingAdmissionPolicy
+metadata:
+  name: tenant-cluster-ip-only
+spec:
+  failurePolicy: Fail
+  matchConstraints:
+    resourceRules:
+      - apiGroups: [""]
+        apiVersions: ["v1"]
+        operations: ["CREATE", "UPDATE"]
+        resources: ["services"]
+  validations:
+    - expression: "!has(object.spec.type) || object.spec.type == 'ClusterIP'"
+      messageExpression: "'only ClusterIP Services are allowed in a tenant namespace, not ' + object.spec.type"
+      reason: Forbidden
+    - expression: "!has(object.spec.externalIPs) || size(object.spec.externalIPs) == 0"
+      message: externalIPs are not allowed in a tenant namespace
+      reason: Forbidden
+---
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingAdmissionPolicyBinding
+metadata:
+  name: tenant-cluster-ip-only
+spec:
+  policyName: tenant-cluster-ip-only
+  validationActions: [Deny]
+  matchResources:
+    namespaceSelector:
+      matchLabels:
+        mycloud.dev/tenant: "true"

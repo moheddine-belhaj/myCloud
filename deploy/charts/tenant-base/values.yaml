@@ -1,0 +1,62 @@
+# One release per tenant app. The provisioner (M7) fills user and app; everything else
+# is a platform default. The tenant's own chart (tenant-app) can't change any of this.
+# See README.md.
+
+user: ""                   # owner, [a-z][a-z0-9]{2,19}: becomes part of the namespace and hostname
+app: ""                    # app name, same rule; namespace t-<user>-<app>, host <app>-<user>.mohedine.dev
+
+# Pod Security Standard enforced on the namespace.
+podSecurity: restricted
+
+# Hard limits of the whole namespace.
+quota:
+  requestsCpu: 500m
+  requestsMemory: 512Mi
+  limitsMemory: 768Mi
+  pods: 6
+  persistentVolumeClaims: 1
+  requestsStorage: 2Gi
+  services: 4
+  ingresses: 2
+  secrets: 20              # CNPG alone creates ~6 (app, superuser, CA, server, replication, ...)
+  configMaps: 10
+  requestsEphemeralStorage: 1Gi
+  limitsEphemeralStorage: 3Gi   # node_modules and logs live on the node's disk: cap them
+
+# Defaults and bounds per container (pods that don't set resources get the defaults).
+limits:
+  defaultRequestCpu: 50m
+  defaultRequestMemory: 128Mi
+  defaultLimitMemory: 256Mi
+  maxCpu: "1"
+  maxMemory: 512Mi
+  defaultRequestEphemeralStorage: 64Mi
+  defaultLimitEphemeralStorage: 1Gi
+  maxEphemeralStorage: 2Gi
+  maxStorage: 2Gi
+
+network:
+  # Ingress: only Traefik, and only to pods labelled mycloud.dev/expose=true (the web service).
+  traefikNamespace: kube-system
+  traefikLabels:
+    app.kubernetes.io/name: traefik
+  # Egress: cluster DNS, plus the internet without these ranges, only on these TCP ports
+  # (npm, git, APIs). No SMTP (25), no SSH: no spam or scans from the home IP.
+  dnsNamespace: kube-system
+  dnsLabels:
+    k8s-app: kube-dns
+  blockedRanges:
+    - 10.0.0.0/8           # pods (10.42/16), services (10.43/16), private networks
+    - 172.16.0.0/12        # private networks
+    - 192.168.0.0/16       # home LAN, the nodes, the Kubernetes API on the nodes
+    - 100.64.0.0/10        # Tailscale (VPS, Vault)
+    - 169.254.0.0/16       # link-local, cloud metadata
+    - 127.0.0.0/8          # loopback
+  allowedPorts: [80, 443]
+
+# Traefik token bucket per client IP for every Ingress of this tenant (as in M4).
+rateLimit:
+  average: 20
+  period: 1s
+  burst: 40
+  sourceHeader: CF-Connecting-IP

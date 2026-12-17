@@ -1,0 +1,3 @@
+# Used by CI (helm lint / template) and as the example in README.md.
+user: mohedine
+app: demo

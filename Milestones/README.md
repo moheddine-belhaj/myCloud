@@ -16,4 +16,5 @@
 | 11 | [External Secrets Operator and Vault-backed secrets](11-external-secrets-vault.md) | Oct 2026 |
 | 12 | [M3: Two-factor authentication (TOTP)](12-TOTP-2FA.md) | Nov 2026 |
 | 13 | [M4: ForwardAuth and rate limiting](13-m4-forwardauth-rate-limiting.md) | Nov 2026 |
-| 14 | [M5: Monitoring](14-m5-monitoring.md) | in progress |
+| 14 | [M5: Monitoring](14-m5-monitoring.md) | Dec 2026 |
+| 15 | [M6: Tenant runtime](15-m6-tenant-runtime.md) | in progress |

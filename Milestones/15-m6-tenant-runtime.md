@@ -1,0 +1,58 @@
+# 15 · M6: Tenant runtime
+
+Goal: one tenant app runs **by hand** (no provisioner, no UI yet): a Node.js app built from a public Git repo,
+with its own Postgres, on its own subdomain, and provably locked inside its namespace. The riskiest part of a
+deployment platform on a home network is running other people's code; it is built and tested before anything else.
+
+```mermaid
+flowchart LR
+  U[Internet] --> CF[Cloudflare<br/>*.mohedine.dev] --> T[Traefik<br/>rate limit]
+  subgraph ns[namespace t-user-app · restricted · quota]
+    APP[Node.js app<br/>code from Git] -->|wire: NetworkPolicy + DATABASE_URL| DB[(Postgres<br/>CNPG)]
+  end
+  T --> APP
+  APP -->|TCP 80/443 only| NET[public internet]
+  APP -. blocked .-> LAN[home LAN, Tailscale, nodes,<br/>other tenants, platform]
+```
+
+| PR | What |
+|---|---|
+| 1 | Guardrails: chart `tenant-base`, Argo CD projects `tenant-system` and `tenants`, admission policies, pod PID limit |
+| 2 | Chart `tenant-app` (Node.js from Git), wildcard tunnel route, demo app |
+| 3 | Postgres block (CNPG) and the wire |
+| 4 | Isolation test suite, fixes, docs |
+
+## PR 1: guardrails
+
+1. **Chart `tenant-base`** (`deploy/charts/tenant-base`), one release per tenant app, in Argo CD project `tenant-system`:
+   namespace `t-<user>-<app>` with Pod Security `restricted`, ResourceQuota (CPU, memory, ephemeral storage,
+   1 volume ≤ 2 GiB, no NodePort or LoadBalancer Services), LimitRange, default-deny NetworkPolicies opening only
+   DNS, the public internet on TCP 80/443 and Traefik → web pods, and a Traefik rate-limit Middleware.
+2. **Two Argo CD projects** (`deploy/argocd/tenants.yaml`): `tenant-system` may create the namespace and its
+   guardrails; `tenants` may only create Deployments, Services, ConfigMaps, Ingresses, NetworkPolicies (wires),
+   CNPG Clusters and ExternalSecrets, all in `t-*`. The tenant's workload can never change its own quota or
+   firewall, and nothing cluster-wide.
+3. **ValidatingAdmissionPolicies** (`deploy/platform/tenant-policies`), CEL checked by the API server, no extra
+   controller: only images `docker.io/library/node:*` and `ghcr.io/cloudnative-pg/*`; only ClusterIP Services,
+   no `externalIPs` (CVE-2020-8554).
+4. **PID limit per pod** on both nodes (`pod-max-pids=4096`, k3s kubelet argument): a fork bomb stays inside its pod.
+5. **Names checked in the chart**: `values.schema.json` rejects bad and reserved users and apps, any other Pod
+   Security level, other egress ports, a shorter list of blocked ranges. CI tries those values and fails if one passes.
+6. **Test tenant** `t-mohedine-demo` (Application `base-mohedine-demo`): guardrails only, used for the tests below
+   and by PR 2.
+
+| Layer | Stops |
+|---|---|
+| Argo CD project `tenants` | the workload creating cluster objects, quotas, policies, roles |
+| Pod Security `restricted` | privileged pods, root, host paths, host network, added capabilities |
+| ValidatingAdmissionPolicy | other images, NodePort / LoadBalancer / ExternalName Services, `externalIPs` |
+| ResourceQuota + LimitRange | one tenant using up CPU, memory, disk, volumes, Services |
+| NetworkPolicies | reaching the LAN, nodes, Kubernetes API, Tailscale, other tenants, the platform; SMTP and SSH out |
+| `pod-max-pids` | a fork bomb freezing a node |
+
+Done when: Application `base-mohedine-demo` and `tenant-policies` are Synced and Healthy, and every test in
+`Troubleshooting/tenants.md` section 3 gives the expected result (privileged pod, other image, LoadBalancer,
+`externalIPs`, too much memory refused; internet on 443 allowed; LAN, cp1:6443, `10.43.0.1`, `auth.mycloud-prod`,
+Tailscale and SMTP blocked).
+
+Setup and checks: [Troubleshooting/tenants.md](../Troubleshooting/tenants.md).
