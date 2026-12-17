@@ -84,11 +84,12 @@ myCloud/
 │   └── Dockerfile
 ├── deploy/
 │   ├── apps/                  Kustomize apps: api/, postgres/ (base + dev/qa/prod overlays)
-│   ├── charts/                Helm charts: service/ (generic, Go services), redis/, tenant-base/
+│   ├── charts/                Helm charts: service/ (generic, Go services), redis/, tenant-base/, tenant-app/
 │   ├── data/                  per-env values for data services with their own chart (redis/)
 │   ├── services/              per-service, per-env Helm values (auth/)
 │   ├── argocd/                Argo CD install, projects, ApplicationSets, platform and tenant apps
 │   └── platform/              cloudflared, External Secrets store, monitoring, tenant admission policies
+├── examples/                  demo-node-app/: the demo tenant app (M6)
 ├── infra/                     Ansible: Vault on a VPS (config, snapshots)
 └── .github/workflows/
     ├── backend.yml            test → validate manifests → build → deploy to dev

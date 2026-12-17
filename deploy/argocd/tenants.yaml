@@ -60,8 +60,8 @@ spec:
     - group: external-secrets.io
       kind: ExternalSecret
 ---
-# Test tenant for M6 PR 1: guardrails only, no workload. Namespace t-mohedine-demo.
-# Removing this Application deletes the namespace (finalizer).
+# Demo tenant: guardrails (M6 PR 1) and workload (M6 PR 2), namespace t-mohedine-demo,
+# https://demo-mohedine.mohedine.dev. Removing base-mohedine-demo deletes the namespace (finalizer).
 apiVersion: argoproj.io/v1alpha1
 kind: Application
 metadata:
@@ -87,3 +87,40 @@ spec:
     automated:
       prune: true
       selfHeal: true
+---
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: app-mohedine-demo
+  namespace: argocd
+  finalizers:
+    - resources-finalizer.argocd.argoproj.io
+spec:
+  project: tenants
+  source:
+    repoURL: https://github.com/moheddine-belhaj/myCloud.git
+    targetRevision: main
+    path: deploy/charts/tenant-app
+    helm:
+      releaseName: app
+      valuesObject:
+        user: mohedine
+        app: demo
+        runtime: "24"
+        source:
+          repo: https://github.com/moheddine-belhaj/myCloud.git
+          ref: main
+          path: examples/demo-node-app
+        env:
+          GREETING: Hello from MyCloud
+        revision: "1"
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: t-mohedine-demo
+  syncPolicy:
+    automated:
+      prune: true
+      selfHeal: true
+    retry:                         # waits for base-mohedine-demo to create the namespace
+      limit: 10
+      backoff: { duration: 15s, factor: 2, maxDuration: 5m }

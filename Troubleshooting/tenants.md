@@ -154,3 +154,56 @@ Clean up: `k -n t-mohedine-demo delete pod np-test`.
 | A test expected closed shows `open=true` | NetworkPolicies not enforced, or a range missing | k3s enforces them inside the k3s process (no pod): `sudo journalctl -u k3s \| grep -i netpol`, and k3s must not run with `--disable-network-policy`; then `k -n <ns> get networkpolicy allow-internet -o yaml` |
 | `registry.npmjs.org` blocked | DNS or egress rule | `k -n <ns> exec np-test -- node -e "require('dns').lookup('registry.npmjs.org',console.log)"`; check `allow-dns` |
 | Node lost after the k3s restart | Typo in `config.yaml` | `sudo journalctl -u k3s -n 50` (or `k3s-agent`), fix the YAML, restart |
+
+## 5. Tenant app and wildcard hostname (PR 2)
+
+### Once, in Cloudflare: one route for every tenant app
+
+Cloudflare One → **Networks** → **Connectors** → **Cloudflare Tunnels** → your tunnel → **Edit** →
+**Published application routes** → **Add a published application route**:
+
+| Field | Value |
+|---|---|
+| Subdomain | `*` |
+| Domain | `mohedine.dev` |
+| Service | `HTTP`, `traefik.kube-system.svc.cluster.local` (same as the other routes) |
+
+Cloudflare creates the DNS record `*.mohedine.dev` (proxied CNAME to the tunnel). Names that have their own record
+(`cloud`, `grafana`, …) keep it, and their Access applications still apply. All routes go to the same Traefik, so
+the order of the routes doesn't matter. Tenant apps are public: no Access application for `*`.
+
+```bash
+nslookup demo-mohedine.mohedine.dev        # Cloudflare addresses
+```
+
+### After the merge
+
+```bash
+k apply -f deploy/argocd/tenants.yaml                       # adds app-mohedine-demo
+k -n argocd get application base-mohedine-demo app-mohedine-demo
+k -n t-mohedine-demo get pods -w                            # Init:0/1 → PodInitializing → Running
+k -n t-mohedine-demo logs deploy/web -c build               # "commit <sha> of https://github.com/..." + npm output
+k -n t-mohedine-demo logs deploy/web -c web                 # {"level":"INFO","msg":"listening","port":3000,...}
+```
+
+| Check | Command | Expect |
+|---|---|---|
+| Page | `curl -s https://demo-mohedine.mohedine.dev \| grep -o '<h1>.*</h1>'` | `<h1>Hello from MyCloud</h1>` |
+| Health | `curl -s https://demo-mohedine.mohedine.dev/healthz` | `{"status":"ok"}` |
+| Rate limit | `for i in $(seq 100); do curl -s -o /dev/null -w '%{http_code}\n' https://demo-mohedine.mohedine.dev/healthz & done; wait` piped to `sort \| uniq -c` | mostly `200`, some `429` |
+| Unknown app | `curl -s -o /dev/null -w '%{http_code}\n' https://nothing-mohedine.mohedine.dev` | `404` (Traefik: no Ingress for it) |
+| Other hosts | `curl -sI https://grafana.mohedine.dev \| grep -i location` | still `*.cloudflareaccess.com` |
+| Redeploy | `k -n t-mohedine-demo rollout restart deploy/web`, then the build log again | the latest commit of `main` |
+| Hardened | `k -n t-mohedine-demo get pod -l mycloud.dev/component=web -o jsonpath='{.items[0].spec.automountServiceAccountToken}'` | `false` |
+
+| Symptom | Cause | Fix |
+|---|---|---|
+| Application `app-mohedine-demo` retries: `namespaces "t-mohedine-demo" not found` | `base-mohedine-demo` not synced yet | Wait; it retries for about 5 minutes |
+| Pod `Init:Error`, build log `Could not resolve host` or a timeout | DNS or egress blocked | `k -n t-mohedine-demo get networkpolicy`; run the network test of section 3 |
+| Build log `Remote branch ... not found` | `source.ref` doesn't exist | Fix the branch or tag in the Application |
+| Build log `npm ERR! ... ENOSPC` or the pod is evicted | `node_modules` bigger than the 768 Mi emptyDir | A smaller app, or raise `sizeLimit` and the quota together |
+| Init container `OOMKilled` | `npm ci` or the build needs more than 512 Mi | Same: the build limit and the quota go together |
+| `web` CrashLoopBackOff, startup probe failed | The app doesn't listen on `PORT`, or crashes | `k -n t-mohedine-demo logs deploy/web -c web --previous` |
+| Pod refused: `image not allowed in a tenant namespace` | An image outside the allow-list | Only the chart's `node:*-bookworm(-slim)` images; check the chart version Argo CD uses |
+| Cloudflare error 1033 on a tenant host | Wildcard route missing | The route above |
+| Traefik 404 for the demo host | Ingress missing or wrong host | `k -n t-mohedine-demo get ingress web` |

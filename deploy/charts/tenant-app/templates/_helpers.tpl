@@ -1,0 +1,43 @@
+{{/* Namespace of the tenant app: t-<user>-<app> (created by chart tenant-base). */}}
+{{- define "tenant-app.namespace" -}}
+{{- printf "t-%s-%s" (required "user is required" .Values.user) (required "app is required" .Values.app) -}}
+{{- end -}}
+
+{{/* Public host: <app>-<user>.<domain>, one level deep so Cloudflare's free certificate covers it. */}}
+{{- define "tenant-app.host" -}}
+{{- printf "%s-%s.%s" .Values.app .Values.user .Values.domain -}}
+{{- end -}}
+
+{{/* Exact Node.js release per runtime. Images are fixed here, never taken from values. */}}
+{{- define "tenant-app.nodeVersion" -}}
+{{- if eq .Values.runtime "22" -}}22.24.0
+{{- else if eq .Values.runtime "24" -}}24.24.0
+{{- else -}}{{- fail "runtime must be \"22\" or \"24\"" -}}
+{{- end -}}
+{{- end -}}
+
+{{/* Build image: full Debian image with git and npm. */}}
+{{- define "tenant-app.buildImage" -}}
+{{- printf "docker.io/library/node:%s-bookworm" (include "tenant-app.nodeVersion" .) -}}
+{{- end -}}
+
+{{/* Run image: slim Debian image, same Node.js release. */}}
+{{- define "tenant-app.runImage" -}}
+{{- printf "docker.io/library/node:%s-bookworm-slim" (include "tenant-app.nodeVersion" .) -}}
+{{- end -}}
+
+{{/* Labels on every object. */}}
+{{- define "tenant-app.labels" -}}
+app.kubernetes.io/name: {{ .Values.app }}
+app.kubernetes.io/part-of: mycloud-tenants
+app.kubernetes.io/managed-by: {{ .Release.Service }}
+helm.sh/chart: {{ printf "%s-%s" .Chart.Name .Chart.Version }}
+mycloud.dev/tenant-user: {{ .Values.user }}
+mycloud.dev/tenant-app: {{ .Values.app }}
+{{- end -}}
+
+{{/* Selector of the web pods. */}}
+{{- define "tenant-app.selectorLabels" -}}
+app.kubernetes.io/name: {{ .Values.app }}
+mycloud.dev/component: web
+{{- end -}}

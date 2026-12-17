@@ -131,22 +131,36 @@ jobs:
             kubeconform -strict -summary -ignore-missing-schemas - <<<"$out"
             echo "::endgroup::"
           done
-      - name: Lint, render and test the tenant-base chart
-        # The guardrails of every tenant namespace (M6). Besides rendering, values that must be
-        # refused are tried: the chart's values.schema.json has to reject each of them.
+      - name: Lint, render and test the tenant charts
+        # tenant-base (guardrails) and tenant-app (workload), M6. Besides rendering, values that must
+        # be refused are tried: each chart's values.schema.json has to reject every one of them.
         run: |
           set -euo pipefail
-          chart=deploy/charts/tenant-base
-          helm lint "$chart" -f "$chart/ci/test-values.yaml"
-          out=$(helm template base "$chart" -f "$chart/ci/test-values.yaml")
-          kubeconform -strict -summary -ignore-missing-schemas - <<<"$out"
-          for bad in user=admin user=dev app=grafana app=cloud user=Mo app=a podSecurity=baseline \
-                     'network.allowedPorts={25}' 'network.blockedRanges={10.0.0.0/8}'; do
-            if helm template base "$chart" -f "$chart/ci/test-values.yaml" --set "$bad" >/dev/null 2>&1; then
-              echo "::error::tenant-base accepted $bad"; exit 1
-            fi
-            echo "refused as expected: $bad"
+          refuse() {
+            local chart=$1; shift
+            for bad in "$@"; do
+              if helm template t "$chart" -f "$chart/ci/test-values.yaml" --set "$bad" >/dev/null 2>&1; then
+                echo "::error::$(basename "$chart") accepted $bad"; exit 1
+              fi
+              echo "refused as expected: $(basename "$chart") $bad"
+            done
+          }
+          for chart in deploy/charts/tenant-base deploy/charts/tenant-app; do
+            echo "::group::$chart"
+            helm lint "$chart" -f "$chart/ci/test-values.yaml"
+            out=$(helm template t "$chart" -f "$chart/ci/test-values.yaml")
+            kubeconform -strict -summary -ignore-missing-schemas - <<<"$out"
+            echo "::endgroup::"
           done
+          refuse deploy/charts/tenant-base user=admin user=dev app=grafana app=cloud user=Mo app=a \
+            podSecurity=baseline 'network.allowedPorts={25}' 'network.blockedRanges={10.0.0.0/8}'
+          refuse deploy/charts/tenant-app user=admin runtime=20 port=80 \
+            source.repo=http://github.com/a/b source.repo=https://evil.example/a/b \
+            source.path=../etc source.ref=--upload-pack=x 'build.script=build && curl x' \
+            env.PORT=x env.NPM_CONFIG_REGISTRY=x domain=evil.com images.web=x
+      - name: Test the demo tenant app
+        working-directory: examples/demo-node-app
+        run: npm test
       - name: Render and validate the monitoring charts
         # kube-prometheus-stack, Loki and Alloy with the same chart versions and values as their
         # Argo CD apps. The charts generate their own Secrets, so the Secret check doesn't apply here.

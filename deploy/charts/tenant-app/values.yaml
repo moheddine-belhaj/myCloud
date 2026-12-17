@@ -1,0 +1,29 @@
+# The workload of one tenant app (M6). One release per app, Argo CD project "tenants".
+# The namespace and its guardrails come from chart tenant-base (same user and app).
+# Every value is checked by values.schema.json. See README.md.
+
+user: ""                   # same rules as tenant-base
+app: ""
+
+runtime: "24"              # Node.js major: "22" or "24". The image is fixed in the chart.
+
+source:
+  repo: ""                 # public HTTPS repo on github.com, gitlab.com or codeberg.org
+  ref: main                # branch or tag
+  path: ""                 # subfolder with package.json (monorepo), empty = repo root
+
+build:
+  script: ""               # npm script run after install, e.g. "build"; empty = none
+
+start:
+  script: start            # npm script that starts the server ("npm run start")
+
+port: 3000                 # the app must listen on process.env.PORT
+
+env: {}                    # plain environment variables (no secrets: those come in M7 through Vault)
+
+# Bump to roll out again (new commit on the same branch). M7's provisioner sets it.
+revision: "1"
+
+public: true               # Ingress on <app>-<user>.<domain>
+domain: mohedine.dev

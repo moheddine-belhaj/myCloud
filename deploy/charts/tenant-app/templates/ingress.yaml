@@ -1,0 +1,26 @@
+{{- if .Values.public }}
+{{- /* Public, no ForwardAuth: it's the tenant's own site. The rate limit comes from tenant-base. */}}
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: web
+  namespace: {{ include "tenant-app.namespace" . }}
+  labels:
+    {{- include "tenant-app.labels" . | nindent 4 }}
+  annotations:
+    traefik.ingress.kubernetes.io/router.entrypoints: web
+    traefik.ingress.kubernetes.io/router.middlewares: {{ printf "%s-ratelimit@kubernetescrd" (include "tenant-app.namespace" .) }}
+spec:
+  ingressClassName: traefik
+  rules:
+    - host: {{ include "tenant-app.host" . }}
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: web
+                port:
+                  name: http
+{{- end }}
