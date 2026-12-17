@@ -178,6 +178,27 @@ spec:
       limit: 10
       backoff: { duration: 15s, factor: 2, maxDuration: 5m }
 ---
+# Admission rules for tenant namespaces (M6): allowed images, ClusterIP-only Services.
+# See deploy/platform/tenant-policies/README.md.
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: tenant-policies
+  namespace: argocd
+spec:
+  project: platform
+  source:
+    repoURL: https://github.com/moheddine-belhaj/myCloud.git
+    targetRevision: main
+    path: deploy/platform/tenant-policies
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: kube-system      # unused: the policies are cluster-wide; any allowed namespace works
+  syncPolicy:
+    automated:
+      prune: true
+      selfHeal: true
+---
 # Logs (M5 PR 3): Loki, one pod, 7 days on worker1. Values: deploy/platform/monitoring/values-loki.yaml.
 apiVersion: argoproj.io/v1alpha1
 kind: Application

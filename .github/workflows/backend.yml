@@ -131,6 +131,22 @@ jobs:
             kubeconform -strict -summary -ignore-missing-schemas - <<<"$out"
             echo "::endgroup::"
           done
+      - name: Lint, render and test the tenant-base chart
+        # The guardrails of every tenant namespace (M6). Besides rendering, values that must be
+        # refused are tried: the chart's values.schema.json has to reject each of them.
+        run: |
+          set -euo pipefail
+          chart=deploy/charts/tenant-base
+          helm lint "$chart" -f "$chart/ci/test-values.yaml"
+          out=$(helm template base "$chart" -f "$chart/ci/test-values.yaml")
+          kubeconform -strict -summary -ignore-missing-schemas - <<<"$out"
+          for bad in user=admin user=dev app=grafana app=cloud user=Mo app=a podSecurity=baseline \
+                     'network.allowedPorts={25}' 'network.blockedRanges={10.0.0.0/8}'; do
+            if helm template base "$chart" -f "$chart/ci/test-values.yaml" --set "$bad" >/dev/null 2>&1; then
+              echo "::error::tenant-base accepted $bad"; exit 1
+            fi
+            echo "refused as expected: $bad"
+          done
       - name: Render and validate the monitoring charts
         # kube-prometheus-stack, Loki and Alloy with the same chart versions and values as their
         # Argo CD apps. The charts generate their own Secrets, so the Secret check doesn't apply here.
