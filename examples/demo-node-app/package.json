@@ -1,0 +1,14 @@
+{
+  "name": "mycloud-demo-node-app",
+  "version": "1.0.0",
+  "private": true,
+  "description": "The demo tenant app of MyCloud (M6): no dependencies, Node.js standard library only.",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js",
+    "test": "node --test"
+  },
+  "engines": {
+    "node": ">=22"
+  }
+}

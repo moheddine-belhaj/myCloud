@@ -1,0 +1,10 @@
+# Used by CI (helm lint / template) and as the example in README.md.
+user: mohedine
+app: demo
+runtime: "24"
+source:
+  repo: https://github.com/moheddine-belhaj/myCloud.git
+  ref: main
+  path: examples/demo-node-app
+env:
+  GREETING: Hello from MyCloud

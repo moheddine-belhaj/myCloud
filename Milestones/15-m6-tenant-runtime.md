@@ -22,7 +22,7 @@ flowchart LR
 | 3 | Postgres block (CNPG) and the wire |
 | 4 | Isolation test suite, fixes, docs |
 
-## PR 1: guardrails
+## PR 1: guardrails ✅
 
 1. **Chart `tenant-base`** (`deploy/charts/tenant-base`), one release per tenant app, in Argo CD project `tenant-system`:
    namespace `t-<user>-<app>` with Pod Security `restricted`, ResourceQuota (CPU, memory, ephemeral storage,
@@ -54,5 +54,42 @@ Done when: Application `base-mohedine-demo` and `tenant-policies` are Synced and
 `Troubleshooting/tenants.md` section 3 gives the expected result (privileged pod, other image, LoadBalancer,
 `externalIPs`, too much memory refused; internet on 443 allowed; LAN, cp1:6443, `10.43.0.1`, `auth.mycloud-prod`,
 Tailscale and SMTP blocked).
+
+## PR 2: tenant app from Git, on its own subdomain
+
+```mermaid
+sequenceDiagram
+  participant A as Argo CD
+  participant K as Kubernetes
+  participant B as init container build
+  participant W as container web
+  participant U as Visitor
+  A->>K: Deployment, Service, Ingress (chart tenant-app, project tenants)
+  K->>B: start (node:24-bookworm, user 1000, read-only root)
+  B->>B: git clone --sparse (only source.path), npm ci, npm run build
+  B-->>K: done
+  K->>W: start npm run start (node:24-bookworm-slim), PORT=3000
+  U->>W: https://demo-mohedine.mohedine.dev → Cloudflare *.mohedine.dev → Traefik (rate limit)
+```
+
+1. **Chart `tenant-app`** (`deploy/charts/tenant-app`): a Node.js service built from a public Git repo when the pod
+   starts. An init container clones the repo (only `source.path`, sparse checkout) and runs `npm ci` plus an
+   optional build script; the app runs from the same emptyDir with the slim image. No image is built in the cluster.
+2. **Images fixed in the chart**: `runtime: "22"` or `"24"` maps to `node:22.24.0` / `node:24.24.0`
+   (`-bookworm` to build, `-bookworm-slim` to run). Node.js 20 left support in April 2026.
+3. **Pod locked down**: non-root, read-only root filesystem, no capabilities, no service-account token, no service
+   links, two size-limited emptyDirs; sized so the database of PR 3 still fits in the quota.
+4. **Values checked**: repo only `https://` on github.com, gitlab.com or codeberg.org; ref, path and script names
+   can't inject a shell command or a git option; env names can't override `PORT`, `PATH`, npm settings. CI tries 13
+   bad values and fails if one passes.
+5. **Ingress** `<app>-<user>.mohedine.dev` with the tenant's rate limit (20 requests/s per client IP, burst 40).
+6. **Cloudflare**: one wildcard tunnel route `*.mohedine.dev` → Traefik; every tenant app works without a new route.
+   Existing hosts keep their own DNS record and Access application.
+7. **Demo app** `examples/demo-node-app` (standard library only, tested with `node --test` in CI), deployed as
+   Application `app-mohedine-demo`.
+
+Done when: `https://demo-mohedine.mohedine.dev` shows the demo page; the build log names the commit; a rollout
+restart deploys the latest commit; a burst of requests gets `429`; an unknown `*.mohedine.dev` name gets Traefik's
+404; `grafana.mohedine.dev` still asks for Cloudflare Access.
 
 Setup and checks: [Troubleshooting/tenants.md](../Troubleshooting/tenants.md).

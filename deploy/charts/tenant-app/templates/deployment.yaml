@@ -1,0 +1,137 @@
+{{- /*
+One pod: the init container "build" clones the repo and runs npm install (and an optional build
+script) into an emptyDir; the container "web" runs the app from there with the slim image.
+Values never reach the shell script: they are passed as environment variables. See README.md.
+*/ -}}
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: web
+  namespace: {{ include "tenant-app.namespace" . }}
+  labels:
+    {{- include "tenant-app.labels" . | nindent 4 }}
+spec:
+  replicas: 1
+  strategy:
+    type: Recreate             # the quota has room for one pod at a time
+  revisionHistoryLimit: 3
+  selector:
+    matchLabels:
+      {{- include "tenant-app.selectorLabels" . | nindent 6 }}
+  template:
+    metadata:
+      labels:
+        {{- include "tenant-app.selectorLabels" . | nindent 8 }}
+        mycloud.dev/expose: "true"         # tenant-base: Traefik may reach this pod
+      annotations:
+        mycloud.dev/revision: {{ .Values.revision | quote }}
+    spec:
+      automountServiceAccountToken: false  # no Kubernetes API token in tenant pods
+      enableServiceLinks: false            # no env vars about other Services
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1000                    # user "node" of the official image
+        runAsGroup: 1000
+        fsGroup: 1000
+        seccompProfile:
+          type: RuntimeDefault
+      initContainers:
+        - name: build
+          image: {{ include "tenant-app.buildImage" . }}
+          command: ["sh", "-c"]
+          args:
+            - |
+              set -eu
+              src=/work/src
+              if [ -n "$SOURCE_PATH" ]; then
+                git clone --depth 1 --branch "$SOURCE_REF" --single-branch --filter=blob:none --sparse "$SOURCE_REPO" "$src"
+                git -C "$src" sparse-checkout set "$SOURCE_PATH"
+              else
+                git clone --depth 1 --branch "$SOURCE_REF" --single-branch "$SOURCE_REPO" "$src"
+              fi
+              echo "commit $(git -C "$src" rev-parse --short HEAD) of $SOURCE_REPO ($SOURCE_REF)"
+              cd "$src/$SOURCE_PATH"
+              if [ -f package-lock.json ]; then npm ci; else npm install; fi
+              if [ -n "$BUILD_SCRIPT" ]; then npm run "$BUILD_SCRIPT"; fi
+          env:
+            - name: SOURCE_REPO
+              value: {{ required "source.repo is required" .Values.source.repo | quote }}
+            - name: SOURCE_REF
+              value: {{ .Values.source.ref | quote }}
+            - name: SOURCE_PATH
+              value: {{ .Values.source.path | quote }}
+            - name: BUILD_SCRIPT
+              value: {{ .Values.build.script | quote }}
+            - name: HOME
+              value: /tmp/home
+            - name: npm_config_cache
+              value: /tmp/npm
+            - name: npm_config_audit
+              value: "false"
+            - name: npm_config_fund
+              value: "false"
+            - name: npm_config_update_notifier
+              value: "false"
+          resources:
+            requests: { cpu: 100m, memory: 256Mi, ephemeral-storage: 256Mi }
+            limits: { cpu: "1", memory: 512Mi, ephemeral-storage: 1Gi }
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: [ALL]
+          volumeMounts:
+            - { name: work, mountPath: /work }
+            - { name: tmp, mountPath: /tmp }
+      containers:
+        - name: web
+          image: {{ include "tenant-app.runImage" . }}
+          workingDir: {{ printf "/work/src/%s" .Values.source.path | quote }}
+          command: ["npm", "run", {{ .Values.start.script | quote }}]
+          ports:
+            - name: http
+              containerPort: {{ .Values.port }}
+          env:
+            - name: PORT
+              value: {{ .Values.port | quote }}
+            - name: NODE_ENV
+              value: production
+            - name: HOME
+              value: /tmp/home
+            - name: npm_config_cache
+              value: /tmp/npm
+            - name: npm_config_update_notifier
+              value: "false"
+            {{- range $name, $value := .Values.env }}
+            - name: {{ $name }}
+              value: {{ $value | quote }}
+            {{- end }}
+          startupProbe:                    # up to 2.5 minutes for the first start
+            tcpSocket: { port: http }
+            periodSeconds: 5
+            failureThreshold: 30
+          readinessProbe:
+            tcpSocket: { port: http }
+            periodSeconds: 10
+          livenessProbe:
+            tcpSocket: { port: http }
+            periodSeconds: 20
+            failureThreshold: 3
+          resources:
+            requests: { cpu: 50m, memory: 128Mi, ephemeral-storage: 128Mi }
+            limits: { cpu: "1", memory: 256Mi, ephemeral-storage: 1Gi }
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: [ALL]
+          volumeMounts:
+            - { name: work, mountPath: /work }
+            - { name: tmp, mountPath: /tmp }
+      volumes:
+        - name: work                       # source + node_modules
+          emptyDir:
+            sizeLimit: 768Mi
+        - name: tmp                        # HOME, npm cache and logs
+          emptyDir:
+            sizeLimit: 256Mi
