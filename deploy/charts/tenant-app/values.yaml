@@ -22,6 +22,12 @@ port: 3000                 # the app must listen on process.env.PORT
 
 env: {}                    # plain environment variables (no secrets: those come in M7 through Vault)
 
+# Postgres block (CloudNativePG): one instance, 1 GiB. The version maps to an exact image in the chart.
+database:
+  enabled: false
+  version: "18"            # "17" or "18"
+  wire: false              # the wire web → db: NetworkPolicy both ways + DATABASE_URL in web
+
 # Bump to roll out again (new commit on the same branch). M7's provisioner sets it.
 revision: "1"
 

@@ -1,0 +1,36 @@
+{{- if .Values.database.enabled }}
+{{- /*
+The Postgres block: one CloudNativePG instance. CNPG creates the Services db-rw / db-ro and the
+Secret db-app (user app, generated password, key "uri"). Argo CD never prunes it: switching
+database.enabled off doesn't drop data; deleting the tenant (namespace) does. See README.md.
+*/}}
+apiVersion: postgresql.cnpg.io/v1
+kind: Cluster
+metadata:
+  name: db
+  namespace: {{ include "tenant-app.namespace" . }}
+  labels:
+    {{- include "tenant-app.labels" . | nindent 4 }}
+    mycloud.dev/component: db
+  annotations:
+    argocd.argoproj.io/sync-options: Prune=false
+spec:
+  instances: 1
+  imageName: {{ include "tenant-app.postgresImage" . }}
+  primaryUpdateStrategy: unsupervised
+  enableSuperuserAccess: false
+  bootstrap:
+    initdb:
+      database: app
+      owner: app
+  storage:
+    storageClass: local-path
+    size: 1Gi
+  resources:
+    requests: { cpu: 50m, memory: 128Mi }
+    limits: { memory: 256Mi }
+  postgresql:
+    parameters:
+      shared_buffers: "32MB"
+      max_connections: "20"
+{{- end }}

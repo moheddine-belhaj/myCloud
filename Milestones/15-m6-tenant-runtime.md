@@ -55,7 +55,7 @@ Done when: Application `base-mohedine-demo` and `tenant-policies` are Synced and
 `externalIPs`, too much memory refused; internet on 443 allowed; LAN, cp1:6443, `10.43.0.1`, `auth.mycloud-prod`,
 Tailscale and SMTP blocked).
 
-## PR 2: tenant app from Git, on its own subdomain
+## PR 2: tenant app from Git, on its own subdomain ✅
 
 ```mermaid
 sequenceDiagram
@@ -91,5 +91,35 @@ sequenceDiagram
 Done when: `https://demo-mohedine.mohedine.dev` shows the demo page; the build log names the commit; a rollout
 restart deploys the latest commit; a burst of requests gets `429`; an unknown `*.mohedine.dev` name gets Traefik's
 404; `grafana.mohedine.dev` still asks for Cloudflare Access.
+
+## PR 3: Postgres block and the wire
+
+```mermaid
+flowchart LR
+  subgraph ns[t-mohedine-demo]
+    W[web<br/>DATABASE_URL from Secret db-app] -->|wire: 5432 only| DB[(db<br/>CNPG, 1 instance, 1 GiB)]
+  end
+  OP[CNPG operator<br/>cnpg-system] -->|8000 status| DB
+  DB -->|443 / 6443 only| API[Kubernetes API]
+  X[other pods, other tenants, platform] -. blocked .-> DB
+```
+
+1. **Postgres block** in `tenant-app` (`database.enabled`): a CNPG Cluster `db` with one instance, 1 GiB, 128/256 Mi,
+   no superuser; `database.version` `"17"` or `"18"` maps to an exact CNPG `minimal` image in the chart.
+2. **The wire** (`database.wire`): two NetworkPolicies (web may connect to db on 5432; db accepts 5432 only from web)
+   and `DATABASE_URL` from the Secret `db-app` that CNPG generates. No password in Git, values or Vault.
+3. **Platform openings in `tenant-base`**, only for pods with `cnpg.io/cluster`: out to the Kubernetes API (the instance
+   manager needs it) and in from the operator on port 8000. They live in the platform chart, so a tenant value can't
+   widen the only path to the API.
+4. **Memory ratio** in the LimitRange: a memory limit may be at most 4× the request (the charts use 2×), so the nodes
+   can't be overcommitted by a spec that asks for little and uses a lot.
+5. **Database data is never pruned** (`Prune=false`); it goes with the tenant's namespace.
+6. **Demo app**: the `pg` driver and a visitor counter (`visits` table); it reports a missing or unreachable database
+   instead of crashing, and survives Postgres restarts (an idle-connection error used to stop the process).
+7. **Testing phase**: tenant apps sit behind Cloudflare Access (`*.mohedine.dev`) until M9; `cloud.mohedine.dev`
+   keeps a Bypass application (`Troubleshooting/tenants.md`, section 7).
+
+Done when: the demo page counts visits; the count survives deleting the database pod; `np-test` (not wired) and a pod
+in `mycloud-dev` can't reach `db-rw:5432`; `wire: false` removes `DATABASE_URL` and the path; the Cluster `db` is healthy.
 
 Setup and checks: [Troubleshooting/tenants.md](../Troubleshooting/tenants.md).

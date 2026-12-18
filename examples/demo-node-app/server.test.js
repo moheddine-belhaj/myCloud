@@ -1,7 +1,8 @@
 const test = require("node:test");
 const assert = require("node:assert");
 const http = require("node:http");
-const { handle, escape } = require("./server");
+const { Pool } = require("pg");
+const { handle, escape, countVisit } = require("./server");
 
 // get starts the handler on a free port and returns status and body of one request.
 function get(path) {
@@ -16,10 +17,11 @@ function get(path) {
   });
 }
 
-test("landing page", async () => {
+test("landing page without a database", async () => {
   const { status, body } = await get("/");
   assert.equal(status, 200);
   assert.match(body, /MyCloud/);
+  assert.match(body, /No database wired/);
 });
 
 test("health check", async () => {
@@ -34,4 +36,19 @@ test("unknown path", async () => {
 
 test("escape", () => {
   assert.equal(escape(`<b>"x"</b>`), "&#60;b&#62;&#34;x&#34;&#60;/b&#62;");
+});
+
+test("unreachable database is reported, not thrown", async () => {
+  const db = new Pool({ connectionString: "postgres://app:x@127.0.0.1:1/app", connectionTimeoutMillis: 500 });
+  const visit = await countVisit(db);
+  assert.match(visit.text, /Database not reachable/);
+  await db.end();
+});
+
+test("visits are counted in Postgres", { skip: !process.env.TEST_DATABASE_URL && "set TEST_DATABASE_URL" }, async () => {
+  const db = new Pool({ connectionString: process.env.TEST_DATABASE_URL });
+  const first = await countVisit(db);
+  const second = await countVisit(db);
+  assert.equal(second.id, first.id + 1);
+  await db.end();
 });
