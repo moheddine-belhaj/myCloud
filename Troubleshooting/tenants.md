@@ -170,7 +170,7 @@ Cloudflare One → **Networks** → **Connectors** → **Cloudflare Tunnels** �
 
 Cloudflare creates the DNS record `*.mohedine.dev` (proxied CNAME to the tunnel). Names that have their own record
 (`cloud`, `grafana`, …) keep it, and their Access applications still apply. All routes go to the same Traefik, so
-the order of the routes doesn't matter. Tenant apps are public: no Access application for `*`.
+the order of the routes doesn't matter. While testing, tenant apps stay behind Cloudflare Access: section 7.
 
 ```bash
 nslookup demo-mohedine.mohedine.dev        # Cloudflare addresses
@@ -207,3 +207,61 @@ k -n t-mohedine-demo logs deploy/web -c web                 # {"level":"INFO","m
 | Pod refused: `image not allowed in a tenant namespace` | An image outside the allow-list | Only the chart's `node:*-bookworm(-slim)` images; check the chart version Argo CD uses |
 | Cloudflare error 1033 on a tenant host | Wildcard route missing | The route above |
 | Traefik 404 for the demo host | Ingress missing or wrong host | `k -n t-mohedine-demo get ingress web` |
+
+## 6. Postgres block and the wire (PR 3)
+
+After the merge Argo CD updates both demo Applications (`base-mohedine-demo`: two new policies and the ratio;
+`app-mohedine-demo`: database, wire, revision 2):
+
+```bash
+k -n t-mohedine-demo get cluster db                    # STATUS "Cluster in healthy state", READY 1
+k -n t-mohedine-demo get pods                          # db-1 Running, web-… Running (web may wait for quota once)
+k -n t-mohedine-demo get networkpolicy                 # + allow-db-apiserver, allow-cnpg-operator, wire-web-db-*
+k -n t-mohedine-demo get secret db-app                 # created by CNPG
+k -n t-mohedine-demo exec deploy/web -c web -- node -e "console.log(new URL(process.env.DATABASE_URL).host)"   # db-rw.t-mohedine-demo:5432
+```
+
+`DATABASE_URL` holds the password: print only its host, as above.
+
+| Test | How | Expect |
+|---|---|---|
+| Counter | open `https://demo-mohedine.mohedine.dev` twice | `Visit #1`, then `Visit #2` |
+| Data survives | `k -n t-mohedine-demo delete pod db-1`, wait for Ready, open the page | the count continues |
+| Not wired = no path | the `np-test` pod of section 3, then `k -n t-mohedine-demo exec -i np-test -- node -e "require('net').connect(5432,'db-rw').on('connect',()=>console.log('open')).on('error',e=>console.log(e.code)).setTimeout(5000,()=>{console.log('blocked');process.exit()})"` | `blocked` |
+| Other namespaces | the same from a pod in `mycloud-dev` to `db-rw.t-mohedine-demo` | `blocked` |
+| Unwire | set `wire: false` in `app-mohedine-demo`, sync | page: `No database wired`; `wire-web-db-*` gone |
+| Ratio | `k -n t-mohedine-demo describe limitrange tenant` | `Max Limit/Request Ratio` memory `4` |
+
+| Symptom | Cause | Fix |
+|---|---|---|
+| `db-1` stuck, instance manager logs `dial tcp 10.43.0.1:443: i/o timeout` | Database pods can't reach the API | `k -n t-mohedine-demo get networkpolicy allow-db-apiserver -o yaml`; cp1's IP in `tenant-base` values |
+| Cluster `db` "Setting up primary", operator logs `connection refused :8000` | Operator can't reach the pod | `allow-cnpg-operator`; operator namespace `cnpg-system` |
+| `db-1` refused: `maximum memory usage per Container` or `memory max limit to request ratio` | Resources outside the LimitRange | The chart's 128/256 Mi fit; check a changed chart |
+| web `CreateContainerConfigError: secret "db-app" not found` | CNPG hasn't created the Secret yet | Wait for the Cluster; it resolves itself |
+| web Pending: `exceeded quota` | First start: build + db + CNPG init job together | Wait for the init job to finish |
+| Page: `Database not reachable (ETIMEDOUT)` | The wire is missing | `database.wire: true`; `k -n t-mohedine-demo get networkpolicy \| grep wire` |
+| Image refused for the db pod | A CNPG image outside the allow-list | Only `ghcr.io/cloudnative-pg/*` passes `tenant-allowed-images` |
+
+## 7. Testing phase: tenant apps behind Cloudflare Access
+
+Until tenant apps go public (M9), every `*.mohedine.dev` host asks for a login. The most specific Access
+application wins, so explicit hosts keep their own rules:
+
+| Hostname | Access application | Result |
+|---|---|---|
+| `cloud-dev`, `cloud-qa`, `grafana` | their own (email policy) | unchanged |
+| `cloud.mohedine.dev` | `MyCloud prod (public)`: **Bypass**, Everyone | public |
+| `*.mohedine.dev` | `Tenant apps (testing)`: email policy + Service Auth | login |
+| `mohedine.dev` | none (a wildcard doesn't cover the apex) | public |
+
+Order when setting it up: the Bypass application for `cloud` first, then `*`, then the wildcard tunnel route.
+
+`curl` can't log in by email: use a **service token** (Zero Trust → Access controls → Service credentials →
+Service Tokens; add a policy *Service Auth* with that token to `Tenant apps (testing)`):
+
+```bash
+read -rs CF_ID; read -rs CF_SECRET
+curl -s -H "CF-Access-Client-Id: $CF_ID" -H "CF-Access-Client-Secret: $CF_SECRET" https://demo-mohedine.mohedine.dev/healthz
+```
+
+Going public: delete `Tenant apps (testing)`; the Bypass application for `cloud` can stay.

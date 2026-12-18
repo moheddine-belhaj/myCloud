@@ -19,6 +19,8 @@ spec:
         cpu: {{ .Values.limits.maxCpu | quote }}
         memory: {{ .Values.limits.maxMemory | quote }}
         ephemeral-storage: {{ .Values.limits.maxEphemeralStorage | quote }}
+      maxLimitRequestRatio:
+        memory: {{ .Values.limits.maxMemoryRatio | quote }}
     - type: PersistentVolumeClaim
       max:
         storage: {{ .Values.limits.maxStorage | quote }}

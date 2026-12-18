@@ -26,6 +26,9 @@ flowchart LR
 | Deployment `web` | One pod, `Recreate` (the quota has room for one at a time). The init container `build` clones the repo (only `source.path` with a sparse checkout), runs `npm ci` (or `npm install` without a lockfile) and the optional `build.script`. The container `web` runs `npm run <start.script>` from the same folder, with `PORT` set. |
 | Service `web` | ClusterIP, port 80 → the app's port |
 | Ingress `web` | `<app>-<user>.mohedine.dev`, Traefik, the tenant's rate-limit Middleware from `tenant-base`; only with `public: true` |
+| CNPG Cluster `db` | Only with `database.enabled`: one Postgres instance, 1 GiB `local-path`, 128 Mi request / 256 Mi limit, no superuser, database and owner `app`. CNPG creates the Services `db-rw` / `db-ro` and the Secret `db-app` |
+| NetworkPolicies `wire-web-db-egress` / `-ingress` | Only with `database.wire`: web may connect to the database pods on 5432, the database accepts 5432 only from web |
+| env `DATABASE_URL` in `web` | Only with `database.wire`: key `uri` of the Secret `db-app` (`postgresql://app:…@db-rw.<ns>:5432/app`) |
 
 The build runs every time the pod starts, so a new commit on the branch goes live with a new pod:
 `k -n t-<user>-<app> rollout restart deploy/web`, or by changing `revision` (what M7 will do).
@@ -42,6 +45,9 @@ The build runs every time the pod starts, so a new commit on the branch goes liv
 | `build.script`, `start.script` | npm script names only (`build`, `start:prod`), never a shell command |
 | `port` | 1024–65535 (the app runs as non-root) |
 | `env` | Up to 30 plain variables, names `UPPER_CASE`, not `PORT`, `NODE_ENV`, `HOME`, `PATH`, `NODE_OPTIONS`, `NPM_CONFIG_*`, `KUBERNETES_*`. No secrets: those come through Vault in M7 |
+| `database.enabled` | Creates the Postgres block |
+| `database.version` | `"17"` or `"18"`, mapped in the chart to `ghcr.io/cloudnative-pg/postgresql:17.12-minimal-trixie` / `18.7-minimal-trixie`. Size (1 Gi) and resources are fixed |
+| `database.wire` | The wire web → db: both NetworkPolicies and `DATABASE_URL`. `DATABASE_URL` can't be set through `env` |
 | `revision` | Any short label; changing it rolls out a new pod |
 
 ## Why it's built this way
@@ -54,8 +60,15 @@ The build runs every time the pod starts, so a new commit on the branch goes liv
 - **Locked-down pod.** Non-root (user `node`, 1000), read-only root filesystem, no capabilities, no
   service-account token, no service links. The app writes only to two size-limited emptyDirs: `/work`
   (768 Mi: source and `node_modules`) and `/tmp` (256 Mi: `HOME`, npm cache).
-- **Sized to the quota.** Build: 256 Mi request, 512 Mi limit, finishes before the app starts. App: 128 Mi
-  request, 256 Mi limit. That leaves room for the database in M6 PR 3.
+- **Sized to the quota** (768 Mi of memory limits). Build: 256 Mi request, 512 Mi limit, finishes before the app
+  starts. App: 128 / 256 Mi. Database: 128 / 256 Mi. Running: 512 Mi of limits. Only on the very first start, while
+  CNPG's short init job runs, the app pod may wait a minute for quota.
+- **The wire is the security model.** Without it, the database exists but nothing can reach it: tenant-base's
+  default-deny blocks web as well. With it, exactly one path opens (web → db, 5432) and the connection string
+  arrives from the Secret CNPG generated: no password in Git, values or Vault.
+- **Database data is never pruned.** The Cluster has `Prune=false`: switching `database.enabled` off leaves the
+  data; deleting the tenant (its namespace) removes it. M7's provisioner deletes it on purpose.
+- **Minimal Postgres images.** CNPG's `minimal` flavour is the smallest; extensions like pgvector would need `standard`.
 - **The app must listen on `PORT`.** A TCP probe on it gives the first start up to 2.5 minutes (install + build).
 
 Demo: `examples/demo-node-app`, deployed as `demo-mohedine.mohedine.dev`.

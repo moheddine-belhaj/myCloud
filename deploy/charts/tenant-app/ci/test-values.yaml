@@ -8,3 +8,7 @@ source:
   path: examples/demo-node-app
 env:
   GREETING: Hello from MyCloud
+database:
+  enabled: true
+  version: "18"
+  wire: true

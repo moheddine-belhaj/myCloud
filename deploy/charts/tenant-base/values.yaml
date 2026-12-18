@@ -33,6 +33,7 @@ limits:
   defaultRequestEphemeralStorage: 64Mi
   defaultLimitEphemeralStorage: 1Gi
   maxEphemeralStorage: 2Gi
+  maxMemoryRatio: "4"      # a memory limit may be at most 4× the request: bounds overcommit on the nodes
   maxStorage: 2Gi
 
 network:
@@ -53,6 +54,15 @@ network:
     - 169.254.0.0/16       # link-local, cloud metadata
     - 127.0.0.0/8          # loopback
   allowedPorts: [80, 443]
+
+# Tenant databases (CloudNativePG, tenant-app PR 3). Platform-owned openings, only for the
+# database pods (label cnpg.io/cluster): the instance manager in each pod must reach the
+# Kubernetes API, and the CNPG operator must reach the pods' status port 8000.
+database:
+  apiServer:               # both forms of the API address: the Service IP and cp1 itself
+    - { cidr: 10.43.0.1/32, port: 443 }
+    - { cidr: 192.168.2.151/32, port: 6443 }
+  operatorNamespace: cnpg-system
 
 # Traefik token bucket per client IP for every Ingress of this tenant (as in M4).
 rateLimit:

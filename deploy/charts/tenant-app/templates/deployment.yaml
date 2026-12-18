@@ -102,6 +102,13 @@ spec:
               value: /tmp/npm
             - name: npm_config_update_notifier
               value: "false"
+            {{- if include "tenant-app.wired" . }}
+            - name: DATABASE_URL               # the wire: from the Secret CNPG generates
+              valueFrom:
+                secretKeyRef:
+                  name: db-app
+                  key: uri
+            {{- end }}
             {{- range $name, $value := .Values.env }}
             - name: {{ $name }}
               value: {{ $value | quote }}

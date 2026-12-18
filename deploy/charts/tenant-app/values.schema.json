@@ -12,7 +12,8 @@
     "port",
     "revision",
     "public",
-    "domain"
+    "domain",
+    "database"
   ],
   "additionalProperties": false,
   "properties": {
@@ -131,7 +132,8 @@
                 "NODE_ENV",
                 "HOME",
                 "PATH",
-                "NODE_OPTIONS"
+                "NODE_OPTIONS",
+                "DATABASE_URL"
               ]
             }
           },
@@ -159,6 +161,30 @@
       "enum": [
         "mohedine.dev"
       ]
+    },
+    "database": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "enabled",
+        "version",
+        "wire"
+      ],
+      "properties": {
+        "enabled": {
+          "type": "boolean"
+        },
+        "version": {
+          "type": "string",
+          "enum": [
+            "17",
+            "18"
+          ]
+        },
+        "wire": {
+          "type": "boolean"
+        }
+      }
     }
   }
 }

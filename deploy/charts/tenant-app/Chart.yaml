@@ -2,4 +2,4 @@ apiVersion: v2
 name: tenant-app
 description: The workload of one tenant app (M6) - a Node.js service built from a public Git repo
 type: application
-version: 0.1.0
+version: 0.2.0

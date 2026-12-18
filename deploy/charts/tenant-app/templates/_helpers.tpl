@@ -26,6 +26,19 @@
 {{- printf "docker.io/library/node:%s-bookworm-slim" (include "tenant-app.nodeVersion" .) -}}
 {{- end -}}
 
+{{/* Exact Postgres release per major version (CNPG minimal images, Debian trixie). */}}
+{{- define "tenant-app.postgresImage" -}}
+{{- if eq .Values.database.version "17" -}}ghcr.io/cloudnative-pg/postgresql:17.12-minimal-trixie
+{{- else if eq .Values.database.version "18" -}}ghcr.io/cloudnative-pg/postgresql:18.7-minimal-trixie
+{{- else -}}{{- fail "database.version must be \"17\" or \"18\"" -}}
+{{- end -}}
+{{- end -}}
+
+{{/* True when the web service is wired to the database. */}}
+{{- define "tenant-app.wired" -}}
+{{- if and .Values.database.enabled .Values.database.wire -}}true{{- end -}}
+{{- end -}}
+
 {{/* Labels on every object. */}}
 {{- define "tenant-app.labels" -}}
 app.kubernetes.io/name: {{ .Values.app }}

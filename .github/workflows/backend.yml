@@ -153,14 +153,18 @@ jobs:
             echo "::endgroup::"
           done
           refuse deploy/charts/tenant-base user=admin user=dev app=grafana app=cloud user=Mo app=a \
-            podSecurity=baseline 'network.allowedPorts={25}' 'network.blockedRanges={10.0.0.0/8}'
+            podSecurity=baseline 'network.allowedPorts={25}' 'network.blockedRanges={10.0.0.0/8}' \
+            limits.maxMemoryRatio=10 'database.apiServer[0].cidr=0.0.0.0/0' database.operatorNamespace=default
           refuse deploy/charts/tenant-app user=admin runtime=20 port=80 \
             source.repo=http://github.com/a/b source.repo=https://evil.example/a/b \
             source.path=../etc source.ref=--upload-pack=x 'build.script=build && curl x' \
-            env.PORT=x env.NPM_CONFIG_REGISTRY=x domain=evil.com images.web=x
+            env.PORT=x env.NPM_CONFIG_REGISTRY=x domain=evil.com images.web=x \
+            database.version=16 database.storage=10Gi env.DATABASE_URL=x
       - name: Test the demo tenant app
         working-directory: examples/demo-node-app
-        run: npm test
+        run: |
+          npm ci --no-audit --no-fund
+          npm test
       - name: Render and validate the monitoring charts
         # kube-prometheus-stack, Loki and Alloy with the same chart versions and values as their
         # Argo CD apps. The charts generate their own Secrets, so the Secret check doesn't apply here.

@@ -113,7 +113,11 @@ spec:
           path: examples/demo-node-app
         env:
           GREETING: Hello from MyCloud
-        revision: "1"
+        database:                  # M6 PR 3: Postgres block, wired to web
+          enabled: true
+          version: "18"
+          wire: true
+        revision: "2"
   destination:
     server: https://kubernetes.default.svc
     namespace: t-mohedine-demo
