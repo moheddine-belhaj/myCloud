@@ -46,7 +46,7 @@ The build runs every time the pod starts, so a new commit on the branch goes liv
 | `port` | 1024–65535 (the app runs as non-root) |
 | `env` | Up to 30 plain variables, names `UPPER_CASE`, not `PORT`, `NODE_ENV`, `HOME`, `PATH`, `NODE_OPTIONS`, `NPM_CONFIG_*`, `KUBERNETES_*`. No secrets: those come through Vault in M7 |
 | `database.enabled` | Creates the Postgres block |
-| `database.version` | `"17"` or `"18"`, mapped in the chart to `ghcr.io/cloudnative-pg/postgresql:17.12-minimal-trixie` / `18.7-minimal-trixie`. Size (1 Gi) and resources are fixed |
+| `database.version` | `"17"` or `"18"`, mapped in the chart to `ghcr.io/cloudnative-pg/postgresql:17.11-minimal-trixie` / `18.6-minimal-trixie`. Size (1 Gi) and resources are fixed |
 | `database.wire` | The wire web → db: both NetworkPolicies and `DATABASE_URL`. `DATABASE_URL` can't be set through `env` |
 | `revision` | Any short label; changing it rolls out a new pod |
 
