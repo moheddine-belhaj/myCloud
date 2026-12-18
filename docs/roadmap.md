@@ -1,0 +1,193 @@
+# Roadmap: M7–M12, microservices and gRPC
+
+Done so far: [Milestones/](../Milestones/README.md) (foundation, auth M1–M4, monitoring M5, tenant runtime M6).
+This page is the plan from the provisioner on. Each milestone gets its own file in `Milestones/` when it starts.
+
+## Services
+
+MyCloud is split by responsibility, one Go service per job, each with its own data and its own credentials.
+No service reads another service's tables.
+
+| Service | Since | Owns | Exposes | Talks to |
+|---|---|---|---|---|
+| `auth` | M1 | users, invites, sessions, 2FA (own database) | REST `/api/auth/*`, ForwardAuth `/verify` | Postgres, Redis |
+| `deploy-api` | M7 | projects, deployments, specs, status history (own database) | REST `/api/deployments/*` + SSE, behind ForwardAuth | its Postgres, `deployer` and later `assistant` over **gRPC** |
+| `deployer` | M7 | nothing stored: the cluster is its state | **gRPC** `DeployerService`, inside the cluster only | Kubernetes API (Argo CD Applications), Vault `secret/tenants/*` |
+| `assistant` | M11 | prompts, the LLM key | **gRPC** `AssistantService`, inside the cluster only | an LLM API |
+
+`api` (today only `/api/whoami` and `/version`) is folded into `deploy-api` in M7 PR 3 and removed.
+
+```mermaid
+flowchart LR
+  B[Browser<br/>canvas] -->|REST + SSE| T[Traefik<br/>ForwardAuth · rate limit]
+  T --> AUTH[auth]
+  T --> DAPI[deploy-api]
+  AUTH --> ADB[(auth DB)]
+  DAPI --> DDB[(deploy DB)]
+  DAPI ==>|gRPC| DEP[deployer]
+  DAPI -.->|gRPC, M11| AS[assistant]
+  DEP -->|Applications| ARGO[Argo CD]
+  DEP -->|secret/tenants/*| V[(Vault)]
+  ARGO --> TEN[t-user-app]
+```
+
+## Where gRPC goes, and why there
+
+**`deploy-api` → `deployer`** is the one internal call that needs what gRPC gives:
+
+| Need | How gRPC covers it |
+|---|---|
+| A strict contract between two services that change separately | One `.proto` file, generated Go code on both sides; CI fails on a breaking change (`buf breaking`) |
+| Live status: building → starting → running / failed | **Server streaming** `WatchStatus`: the deployer pushes events from its Kubernetes watches; `deploy-api` forwards them to the browser over SSE |
+| A deploy must not hang forever | Deadlines travel with every call; when the browser goes away, the context is cancelled down the chain |
+| The deployer is the most powerful thing in the platform (creates Argo CD Applications, writes Vault) | Its whole surface is three methods; it has no Ingress, and a NetworkPolicy lets only `deploy-api` pods reach its gRPC port |
+| Health and metrics like every other service | `grpc.health.v1` with Kubernetes' native gRPC probes; Prometheus interceptors on the same `:9090` metrics port |
+
+**`deploy-api` → `assistant`** (M11) uses it again: generating an explanation is slow and arrives in pieces,
+which is a server stream, and the LLM key stays in one pod that nothing public can reach.
+
+Where gRPC is **not** used:
+
+| Path | Stays | Why |
+|---|---|---|
+| Browser → platform | REST (OpenAPI) + SSE | Works through Cloudflare, Traefik and ForwardAuth as they are; gRPC-Web would need a translating proxy |
+| Traefik → `auth` (ForwardAuth) | HTTP | Traefik's ForwardAuth only speaks HTTP |
+| `deploy-api` → `auth` | no call | ForwardAuth already gives `deploy-api` the user (`X-User-Id`) |
+| Prometheus → services | HTTP `/metrics` | That is what Prometheus scrapes |
+
+Security of the gRPC hop: in M7, network-level only (NetworkPolicy, no Ingress, ClusterIP), plus the
+deployer validates every spec again (it never trusts `deploy-api`'s validation). mTLS between services
+(cert-manager) comes in M10.
+
+### Contract
+
+```
+proto/
+├── buf.yaml                       lint (STANDARD) and breaking-change rules
+├── buf.gen.yaml                   protoc-gen-go + protoc-gen-go-grpc → backend/gen/
+└── mycloud/
+    ├── deployer/v1/deployer.proto
+    └── assistant/v1/assistant.proto        (M11)
+```
+
+Generated code is committed, and CI checks it is up to date (like `sqlc diff` today).
+
+```proto
+syntax = "proto3";
+package mycloud.deployer.v1;
+
+service DeployerService {
+  rpc Apply(ApplyRequest) returns (ApplyResponse);
+  rpc Delete(DeleteRequest) returns (DeleteResponse);
+  rpc WatchStatus(WatchStatusRequest) returns (stream WatchStatusResponse);
+}
+
+message AppRef {
+  string user = 1;                       // [a-z][a-z0-9]{2,19}, same rule as tenant-base
+  string app = 2;
+}
+
+message Spec {                           // deployment spec v1 (M7 PR 1), maps onto tenant-app values
+  string runtime = 1;                    // "node22" | "node24"
+  string repo = 2;
+  string ref = 3;
+  string path = 4;
+  string build_script = 5;
+  string start_script = 6;
+  uint32 port = 7;
+  map<string, string> env = 8;           // plain values, end up in the Application
+  map<string, string> secret_env = 9;    // written to Vault secret/tenants/<user>/<app>, never into Git or Argo CD
+  Database database = 10;
+  bool public = 11;
+}
+
+message Database {
+  bool enabled = 1;
+  string version = 2;                    // "17" | "18"
+  bool wire = 3;
+}
+
+message ApplyRequest { AppRef app = 1; Spec spec = 2; }
+message ApplyResponse { string namespace = 1; string url = 2; string revision = 3; }
+message DeleteRequest { AppRef app = 1; }
+message DeleteResponse {}
+message WatchStatusRequest { AppRef app = 1; }
+
+message WatchStatusResponse {
+  Phase phase = 1;
+  string message = 2;                    // short, safe to show the user
+  int64 time_unix_ms = 3;
+}
+
+enum Phase {
+  PHASE_UNSPECIFIED = 0;
+  PHASE_PENDING = 1;
+  PHASE_BUILDING = 2;
+  PHASE_STARTING = 3;
+  PHASE_RUNNING = 4;
+  PHASE_FAILED = 5;
+  PHASE_DELETED = 6;
+}
+```
+
+```mermaid
+sequenceDiagram
+  participant B as Browser
+  participant D as deploy-api
+  participant P as deployer
+  participant K as Argo CD / Kubernetes
+  B->>D: POST /api/deployments (spec)
+  D->>D: validate, check the user's limits, store
+  D->>P: Apply(app, spec) · deadline 10s
+  P->>P: validate again, secret_env → Vault
+  P->>K: server-side apply Applications base-<user>-<app>, app-<user>-<app>
+  P-->>D: namespace, url
+  D-->>B: 202 + deployment id
+  B->>D: GET /api/deployments/{id}/events (SSE)
+  D->>P: WatchStatus(app)
+  K-->>P: Application / pod changes (watch)
+  P-->>D: stream: BUILDING, STARTING, RUNNING
+  D-->>B: SSE events
+```
+
+## Environments and tenants
+
+dev, qa and prod are platform environments. Each runs its own `deploy-api` and `deployer`, in one cluster, so
+the deployers must never touch each other's tenants:
+
+| Platform env | Tenant namespace | Tenant host |
+|---|---|---|
+| prod | `t-<user>-<app>` | `<app>-<user>.mohedine.dev` |
+| qa | `t-qa-<user>-<app>` | `<app>-<user>-qa.mohedine.dev` |
+| dev | `t-dev-<user>-<app>` | `<app>-<user>-dev.mohedine.dev` |
+
+`dev`, `qa` and `prod` are reserved user names in `tenant-base`, so no real user collides with a prefix.
+Promoting the platform (`promote.yml`) never copies or restarts tenant apps.
+
+**Chart release tags**: tenant Applications pin a Git tag (`tenant-base-0.2.0`, `tenant-app-0.3.0`), not `main`.
+Each deployer has the chart versions it uses in its own values, so a chart change reaches dev tenants first and
+prod tenants only when prod's pinned version is bumped, the same way an image is promoted. CI fails when a chart
+changes without a version bump, and a workflow tags `<chart>-<version>` on `main`.
+
+## M7: provisioner (microservices + gRPC)
+
+| PR | What |
+|---|---|
+| 1 | **Deployment spec v1**: JSON Schema and Go types, validation (the same rules as `tenant-app`'s schema), spec → chart values mapping, examples, tests |
+| 2 | **Proto and deployer skeleton**: `proto/` with buf (lint, breaking check, generated code check in CI), `cmd/deployer` gRPC server with health, metrics interceptors and `Unimplemented` methods; Helm values with gRPC probes, NetworkPolicy (only `deploy-api` in), ServiceAccount with no rights yet |
+| 3 | **deploy-api**: REST (OpenAPI) `POST/GET/DELETE /api/deployments`, own database (goose + sqlc), per-user limits (number of apps), audit log, gRPC client with deadlines and retries on `Unavailable`; `api`'s routes move here |
+| 4 | **Apply and Delete for real**: the deployer builds the two Applications exactly like `deploy/argocd/tenants.yaml` (server-side apply, field manager `mycloud-deployer`), env prefixes, pinned chart tags, `secret_env` to Vault (role `deployer`, `secret/tenants/*` only); RBAC: Applications in `argocd` and nothing else; the demo tenant moves from `tenants.yaml` to the deployer |
+| 5 | **Live status**: deployer watches Applications and pods in `t-*` → `WatchStatus`; deploy-api stores phase history and serves SSE; metrics (applies by result, apply duration, open streams), alerts (`DeployerDown`, failed applies), a Grafana row |
+
+Done when: a `curl` with a spec gives a running app at its URL with live events over SSE, a delete removes it
+and its namespace, and `scripts/tenant-isolation-test.sh` passes against a tenant the deployer created.
+
+## M8–M12
+
+| Milestone | What |
+|---|---|
+| M8 | Frontend (Next.js): home page, login, 2FA, invite registration, on `auth`'s REST API |
+| M9 | Canvas MVP (React Flow): drag Node.js and Postgres blocks, wire them, Apply → `deploy-api`, live status over SSE; tenant apps go public (the testing Access application is removed) |
+| M10 | Operate: tenant database backups and restore tests, tenant alerts, mTLS between services, first invited users |
+| M11 | LLM layer: `assistant` gRPC service, `DraftSpec` (text → spec v1, checked by the same validation) and `ExplainFailure` (server stream: events + Loki logs → a plain explanation) |
+| M12 | Custom domains (optional) |
