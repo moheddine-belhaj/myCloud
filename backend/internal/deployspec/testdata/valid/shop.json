@@ -1,0 +1,22 @@
+{
+  "version": 1,
+  "name": "shop",
+  "services": [
+    {
+      "id": "api",
+      "type": "node",
+      "runtime": "22",
+      "repo": "https://gitlab.com/someone/shop-api",
+      "ref": "v1.4.0",
+      "path": "services/api",
+      "build": "build",
+      "start": "serve:prod",
+      "port": 8080,
+      "env": { "LOG_LEVEL": "info", "SHOP_CURRENCY": "EUR" },
+      "secrets": ["STRIPE_KEY", "SESSION_SECRET"],
+      "public": true
+    },
+    { "id": "db", "type": "postgres", "version": "17" }
+  ],
+  "wires": [{ "from": "api", "to": "db" }]
+}

@@ -14,7 +14,8 @@ a layered security setup, all built and run from a home lab.
 > Vault-backed secrets, the auth service (invite registration, sessions, TOTP 2FA with recovery codes),
 > ForwardAuth, three-layer rate limiting, monitoring with Prometheus, Loki, Grafana and Telegram alerts (M5), and
 > the tenant runtime (M6): an app from Git with its own Postgres, locked in its namespace and checked by an
-> isolation test suite. Next: the provisioner as microservices talking gRPC (M7). See [Roadmap](#roadmap).
+> isolation test suite. In progress: the provisioner as microservices talking gRPC (M7), starting with the
+> deployment spec v1. See [Roadmap](#roadmap).
 
 ## Tech stack
 
@@ -84,8 +85,9 @@ myCloud/
 │   │   ├── auth/              register, login, sessions, TOTP 2FA
 │   │   ├── identity/          trusted X-User-Id from ForwardAuth
 │   │   ├── metrics/           Prometheus metrics for every service
-│   │   └── deployspec/        deployment spec v1          (planned, M7)
+│   │   └── deployspec/        deployment spec v1: parse, validate, map onto the tenant charts (M7)
 │   ├── gen/                   generated gRPC code         (planned, M7)
+│   ├── tools/                 specctl: check specs, print chart values (not a service)
 │   ├── migrations/            database migrations
 │   ├── tests/                 integration tests
 │   └── Dockerfile
@@ -182,7 +184,7 @@ microservices and gRPC design, is in [`docs/roadmap.md`](docs/roadmap.md).
 | M4 | ForwardAuth, NetworkPolicies, Redis, three-layer rate limiting | Done |
 | M5 | Monitoring: Prometheus, Grafana, Loki, Alloy, alerts to Telegram | Done |
 | M6 | Tenant runtime: isolated namespace, Node.js app from Git, Postgres, wildcard subdomain, isolation tests | Done |
-| M7 | Provisioner as microservices: `deploy-api` (REST + SSE) and `deployer` (gRPC), spec v1, live status | Planned |
+| M7 | Provisioner as microservices: `deploy-api` (REST + SSE) and `deployer` (gRPC), spec v1, live status | In progress |
 | M8 | Frontend: home page, login, 2FA, invite registration | Planned |
 | M9 | Canvas (MVP): drag, wire, Apply | Planned |
 | M10 | Operate: backups and restore tests, tenant alerts, mTLS between services, first invited users | Planned |

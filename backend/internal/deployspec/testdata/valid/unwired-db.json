@@ -1,0 +1,8 @@
+{
+  "version": 1,
+  "name": "worker",
+  "services": [
+    { "id": "app", "type": "node", "repo": "https://codeberg.org/someone/worker", "public": false },
+    { "id": "db", "type": "postgres" }
+  ]
+}

@@ -7,5 +7,6 @@ Private code, split by responsibility. Go forbids importing `internal/` from out
 - `httpserver/` – runs an `http.Server` with graceful shutdown.
 - `metrics/` – Prometheus metrics: HTTP requests per route, pool numbers, build info, the `/metrics` listener (M5).
 - `auth/` – auth service: HTTP handlers, business logic (register, login, sessions, invites, TOTP 2FA with recovery codes and a two-step login), plus migrations, SQL queries, sqlc-generated `store/`, `password/` (argon2id), `token/`, `keyring/` (encrypts TOTP seeds) and `totp/` (RFC 6238 codes).
+- `deployspec/` – deployment spec v1 (M7): strict parsing, defaults, validation and the mapping onto the tenant chart values.
 - `testdb/` – helper giving each test its own throwaway Postgres database.
 - `user/`, `space/`, `file/`, `storage/` – placeholders for upcoming phases (`.gitkeep`).

@@ -72,6 +72,10 @@ proto/
 
 Generated code is committed, and CI checks it is up to date (like `sqlc diff` today).
 
+The spec itself travels as JSON inside the request, not as protobuf messages: `internal/deployspec` (M7 PR 1) is
+the one definition of the spec, and both services run the same `Parse` and `Render` on it. A second, protobuf copy
+of the spec would be one more place to drift.
+
 ```proto
 syntax = "proto3";
 package mycloud.deployer.v1;
@@ -87,27 +91,12 @@ message AppRef {
   string app = 2;
 }
 
-message Spec {                           // deployment spec v1 (M7 PR 1), maps onto tenant-app values
-  string runtime = 1;                    // "node22" | "node24"
-  string repo = 2;
-  string ref = 3;
-  string path = 4;
-  string build_script = 5;
-  string start_script = 6;
-  uint32 port = 7;
-  map<string, string> env = 8;           // plain values, end up in the Application
-  map<string, string> secret_env = 9;    // written to Vault secret/tenants/<user>/<app>, never into Git or Argo CD
-  Database database = 10;
-  bool public = 11;
+message ApplyRequest {
+  AppRef app = 1;
+  bytes spec_json = 2;                   // deployment spec v1 (internal/deployspec), parsed and validated again
+  string revision = 3;                   // bumped by deploy-api on every redeploy
+  map<string, string> secrets = 4;       // values for the spec's secret names: to Vault, never stored or logged
 }
-
-message Database {
-  bool enabled = 1;
-  string version = 2;                    // "17" | "18"
-  bool wire = 3;
-}
-
-message ApplyRequest { AppRef app = 1; Spec spec = 2; }
 message ApplyResponse { string namespace = 1; string url = 2; string revision = 3; }
 message DeleteRequest { AppRef app = 1; }
 message DeleteResponse {}
@@ -139,7 +128,7 @@ sequenceDiagram
   B->>D: POST /api/deployments (spec)
   D->>D: validate, check the user's limits, store
   D->>P: Apply(app, spec) · deadline 10s
-  P->>P: validate again, secret_env → Vault
+  P->>P: deployspec.Parse + Render again, secrets → Vault
   P->>K: server-side apply Applications base-<user>-<app>, app-<user>-<app>
   P-->>D: namespace, url
   D-->>B: 202 + deployment id
@@ -173,10 +162,10 @@ changes without a version bump, and a workflow tags `<chart>-<version>` on `main
 
 | PR | What |
 |---|---|
-| 1 | **Deployment spec v1**: JSON Schema and Go types, validation (the same rules as `tenant-app`'s schema), spec → chart values mapping, examples, tests |
+| 1 | **Deployment spec v1** (`backend/internal/deployspec`): Go types, strict parsing, defaults, validation (the same rules as the charts' schemas, checked by a test), spec → chart values mapping, JSON Schema, `specctl`, examples, tests |
 | 2 | **Proto and deployer skeleton**: `proto/` with buf (lint, breaking check, generated code check in CI), `cmd/deployer` gRPC server with health, metrics interceptors and `Unimplemented` methods; Helm values with gRPC probes, NetworkPolicy (only `deploy-api` in), ServiceAccount with no rights yet |
 | 3 | **deploy-api**: REST (OpenAPI) `POST/GET/DELETE /api/deployments`, own database (goose + sqlc), per-user limits (number of apps), audit log, gRPC client with deadlines and retries on `Unavailable`; `api`'s routes move here |
-| 4 | **Apply and Delete for real**: the deployer builds the two Applications exactly like `deploy/argocd/tenants.yaml` (server-side apply, field manager `mycloud-deployer`), env prefixes, pinned chart tags, `secret_env` to Vault (role `deployer`, `secret/tenants/*` only); RBAC: Applications in `argocd` and nothing else; the demo tenant moves from `tenants.yaml` to the deployer |
+| 4 | **Apply and Delete for real**: the deployer builds the two Applications exactly like `deploy/argocd/tenants.yaml` (server-side apply, field manager `mycloud-deployer`), env prefixes, pinned chart tags, secret values to Vault (role `deployer`, `secret/tenants/*` only); RBAC: Applications in `argocd` and nothing else; the demo tenant moves from `tenants.yaml` to the deployer |
 | 5 | **Live status**: deployer watches Applications and pods in `t-*` → `WatchStatus`; deploy-api stores phase history and serves SSE; metrics (applies by result, apply duration, open streams), alerts (`DeployerDown`, failed applies), a Grafana row |
 
 Done when: a `curl` with a spec gives a running app at its URL with live events over SSE, a delete removes it

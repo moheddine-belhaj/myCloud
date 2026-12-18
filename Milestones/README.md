@@ -18,5 +18,6 @@
 | 13 | [M4: ForwardAuth and rate limiting](13-m4-forwardauth-rate-limiting.md) | Nov 2026 |
 | 14 | [M5: Monitoring](14-m5-monitoring.md) | Dec 2026 |
 | 15 | [M6: Tenant runtime](15-m6-tenant-runtime.md) | Dec 2026 |
+| 16 | [M7: Provisioner (microservices + gRPC)](16-m7-provisioner.md) | in progress |
 
 Next milestones (M7–M12, microservices and gRPC): [docs/roadmap.md](../docs/roadmap.md).
