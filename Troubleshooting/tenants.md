@@ -210,8 +210,12 @@ k -n t-mohedine-demo logs deploy/web -c web                 # {"level":"INFO","m
 
 ## 6. Postgres block and the wire (PR 3)
 
-After the merge Argo CD updates both demo Applications (`base-mohedine-demo`: two new policies and the ratio;
-`app-mohedine-demo`: database, wire, revision 2):
+After the merge, apply the Applications again: their values (database, wire, revision 2) live in
+`deploy/argocd/tenants.yaml`, which Argo CD doesn't watch. The charts themselves come from `main`.
+
+```bash
+k apply -f deploy/argocd/tenants.yaml
+```
 
 ```bash
 k -n t-mohedine-demo get cluster db                    # STATUS "Cluster in healthy state", READY 1
@@ -241,6 +245,7 @@ k -n t-mohedine-demo exec deploy/web -c web -- node -e "console.log(new URL(proc
 | web Pending: `exceeded quota` | First start: build + db + CNPG init job together | Wait for the init job to finish |
 | Page: `Database not reachable (ETIMEDOUT)` | The wire is missing | `database.wire: true`; `k -n t-mohedine-demo get networkpolicy \| grep wire` |
 | Image refused for the db pod | A CNPG image outside the allow-list | Only `ghcr.io/cloudnative-pg/*` passes `tenant-allowed-images` |
+| `db-1-initdb-…` `ImagePullBackOff`, event `not found` | The pinned Postgres tag isn't published (yet) | Check on a node: `sudo k3s crictl pull ghcr.io/cloudnative-pg/postgresql:<tag>`; fix the tag in `tenant-app/templates/_helpers.tpl`, then `k -n <ns> delete cluster db` (no data yet) so CNPG starts over with the new image |
 
 ## 7. Testing phase: tenant apps behind Cloudflare Access
 

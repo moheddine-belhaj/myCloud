@@ -26,10 +26,11 @@
 {{- printf "docker.io/library/node:%s-bookworm-slim" (include "tenant-app.nodeVersion" .) -}}
 {{- end -}}
 
-{{/* Exact Postgres release per major version (CNPG minimal images, Debian trixie). */}}
+{{/* Exact Postgres release per major version (CNPG minimal images, Debian trixie). Only versions
+     published on ghcr.io: check with `crane ls ghcr.io/cloudnative-pg/postgresql` before a bump. */}}
 {{- define "tenant-app.postgresImage" -}}
-{{- if eq .Values.database.version "17" -}}ghcr.io/cloudnative-pg/postgresql:17.12-minimal-trixie
-{{- else if eq .Values.database.version "18" -}}ghcr.io/cloudnative-pg/postgresql:18.7-minimal-trixie
+{{- if eq .Values.database.version "17" -}}ghcr.io/cloudnative-pg/postgresql:17.11-minimal-trixie
+{{- else if eq .Values.database.version "18" -}}ghcr.io/cloudnative-pg/postgresql:18.6-minimal-trixie
 {{- else -}}{{- fail "database.version must be \"17\" or \"18\"" -}}
 {{- end -}}
 {{- end -}}
