@@ -46,6 +46,8 @@ k -n t-mohedine-demo get resourcequota,limitrange,networkpolicy,middleware
 ## 3. Tests
 
 All commands run against the test tenant `t-mohedine-demo`. Each refusal names the layer that refused.
+Since PR 4, `scripts/tenant-isolation-test.sh` runs all of these and more in one go (section 8); the manual
+commands stay here for digging into a single failure.
 
 ### Must be refused
 
@@ -246,6 +248,7 @@ k -n t-mohedine-demo exec deploy/web -c web -- node -e "console.log(new URL(proc
 | Page: `Database not reachable (ETIMEDOUT)` | The wire is missing | `database.wire: true`; `k -n t-mohedine-demo get networkpolicy \| grep wire` |
 | Image refused for the db pod | A CNPG image outside the allow-list | Only `ghcr.io/cloudnative-pg/*` passes `tenant-allowed-images` |
 | `db-1-initdb-…` `ImagePullBackOff`, event `not found` | The pinned Postgres tag isn't published (yet) | Check on a node: `sudo k3s crictl pull ghcr.io/cloudnative-pg/postgresql:<tag>`; fix the tag in `tenant-app/templates/_helpers.tpl`, then `k -n <ns> delete cluster db` (no data yet) so CNPG starts over with the new image |
+| `ImagePullBackOff`, and `sudo k3s crictl pull ghcr.io/...` on the node says `403 Forbidden` while fetching the token | A node-wide (and expired) GHCR login in `/etc/rancher/k3s/registries.yaml` is sent for **every** ghcr.io image, public ones too | Remove the `ghcr.io` entry from `registries.yaml` on both nodes, restart k3s (`k3s` on cp1, `k3s-agent` on worker1). Private platform images use the per-namespace `ghcr-pull` Secret from Vault, never a node-wide login |
 
 ## 7. Testing phase: tenant apps behind Cloudflare Access
 
@@ -270,3 +273,74 @@ curl -s -H "CF-Access-Client-Id: $CF_ID" -H "CF-Access-Client-Secret: $CF_SECRET
 ```
 
 Going public: delete `Tenant apps (testing)`; the Bypass application for `cloud` can stay.
+
+## 8. Isolation test suite (PR 4)
+
+`scripts/tenant-isolation-test.sh` proves the guardrails from the outside, the way a tenant would hit them.
+Run it after any change to `tenant-base`, `tenant-app`, the admission policies, k3s or the node network, and
+before inviting users.
+
+```bash
+scripts/tenant-isolation-test.sh                  # uses kubectl; KUBECTL=k3s-kubectl etc. to change
+KEEP=1 scripts/tenant-isolation-test.sh           # keep the probe tenant afterwards, for digging
+```
+
+Needs: cluster-admin access, `jq`, and the demo tenant from sections 5 and 6 (running, wired to its database).
+
+What it does:
+
+1. Creates a **second tenant** `t-mohedine-probe` with the real `tenant-base` chart (Application
+   `base-mohedine-probe` in project `tenant-system`, like M7 will), so the probe gets exactly the guardrails
+   every tenant gets. Its pod `runner` (official Node.js image, restricted) also listens on 8080, so there is
+   something for the demo tenant to reach.
+2. **Network, from the probe tenant**: DNS and the internet on 443 must work; SMTP, SSH, the home router,
+   cp1 (6443, 22), the Kubernetes API Service, Tailscale, cloud metadata, the demo tenant's web and database,
+   the platform (auth, its metrics port, Postgres, Redis), Grafana, Prometheus and Argo CD must be blocked.
+3. **Network, from the demo's `web` container**: its own database must be open (the wire); the Kubernetes API
+   and the probe tenant must be blocked (the database openings don't leak to the app).
+4. **Admission, dry run in the probe namespace** (nothing is created): a valid pod passes; privileged, hostPath,
+   an image off the list, memory above 512 Mi, a memory limit 8× the request, LoadBalancer, NodePort and
+   `externalIPs` are refused, each by the layer named in the check.
+5. Prints a table, deletes the probe tenant (Argo CD removes the namespace), and exits 1 if any line is ❌.
+
+The probe runs in its own tenant because the demo's quota is full: the web pod counts with its build
+container (512 Mi limit) and the database with 256 Mi, which is the whole 768 Mi.
+
+Expected end of the output:
+
+```
+✅ other tenant: database     db-rw.t-mohedine-demo.svc.cluster.local:5432        blocked   blocked (timeout)
+...
+✅ demo web: own database     db-rw:5432                                          open      open
+...
+✅ Service with externalIPs   admission                                           refused   refused
+
+32 checks, 0 failed
+```
+
+`blocked (timeout)` and `blocked (ECONNREFUSED)` both mean there is no path (kube-router drops or rejects).
+`name not found` is a failure: the test points at a Service that doesn't exist, so it proves nothing.
+
+| Symptom | Cause | Fix |
+|---|---|---|
+| Stops at `get cluster db` or `get deploy web` | Demo tenant not running | Sections 5 and 6 |
+| `timed out waiting for the condition` on `pod/runner` | Image pull, or the Application didn't sync | `k -n argocd get application base-mohedine-probe`; `k -n t-mohedine-probe describe pod runner` |
+| `internet: npm registry` blocked | Egress policy or node DNS / uplink | `k -n t-mohedine-probe get networkpolicy allow-internet -o yaml`; try from a node |
+| `platform: Redis` `name not found` | Your Redis Service has another name | `k -n mycloud-prod get svc`; the script takes the first name containing `redis` |
+| `valid pod (control)` refused | Quota or LimitRange changed so a default pod no longer fits | `k -n t-mohedine-probe describe resourcequota,limitrange` |
+| `refused, other reason: ...` | Refused, but by another layer than expected | Read the reason: usually a policy was removed and something else caught it. Fix the missing layer |
+| Probe namespace stays `Terminating` | Argo CD finalizer still working | Wait a minute; `k get ns t-mohedine-probe` |
+
+## 9. Tenants and environments
+
+dev, qa and prod are **platform** environments: `promote.yml` moves the platform's own images (api, auth)
+through `mycloud-dev`, `mycloud-qa` and `mycloud-prod`. Tenant apps are not part of that: there is one
+`t-<user>-<app>` per app in the cluster, and promoting the platform never copies or restarts them.
+
+Today, by hand, all tenant Applications live in `deploy/argocd/tenants.yaml` and read the charts from `main`.
+Two rules come with the provisioner (M7, see `docs/roadmap.md`):
+
+| Rule | Why |
+|---|---|
+| Only the **prod** deployer creates real tenants: `t-<user>-<app>`, `<app>-<user>.mohedine.dev`. The dev and qa deployers prefix theirs: `t-dev-<user>-<app>` / `<app>-<user>-dev.mohedine.dev`, `t-qa-…` / `…-qa.mohedine.dev` | Three deployers in one cluster must never touch the same namespace. `dev`, `qa` and `prod` are already reserved user names in `tenant-base`, so no real user can collide |
+| Tenant Applications pin a **chart release tag** (`tenant-base-0.1.0`, `tenant-app-0.2.1`) instead of `main` | A chart change reaches dev and qa tenants first, and prod tenants only when the prod deployer's pinned version is bumped, like an image promotion |

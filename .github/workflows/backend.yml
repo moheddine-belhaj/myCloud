@@ -193,6 +193,9 @@ jobs:
           promtool() { docker run --rm --user "$(id -u):$(id -g)" -v "$work:/rules" -w /rules --entrypoint promtool quay.io/prometheus/prometheus:v3.16.0 "$@"; }
           promtool check rules mycloud.yaml
           promtool test rules mycloud.rules.test.yaml
+      - name: Lint the operations scripts
+        # shellcheck is preinstalled on ubuntu-latest. The scripts run against the cluster by hand.
+        run: shellcheck -S warning scripts/*.sh
 
   build:
     needs: [test, validate-manifests]

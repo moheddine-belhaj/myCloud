@@ -3,7 +3,7 @@
 A small self-hosted deployment platform, in the spirit of Railway or Render, running on two mini-PCs at home.
 
 Invited users sign in with a password plus two-factor authentication (TOTP), drag service blocks (Node.js,
-PostgreSQL) onto a canvas, wire them together and click Apply. A Go provisioner turns that graph into an
+PostgreSQL) onto a canvas, wire them together and click Apply. Go microservices turn that graph into an
 isolated deployment in its own namespace, reachable at `<app>-<user>.mohedine.dev`. A wire is the security
 model: it becomes the only network path between two blocks and injects the connection string.
 
@@ -12,14 +12,16 @@ a layered security setup, all built and run from a home lab.
 
 > **Status:** the platform foundation is in place: CI/CD with dev/qa/prod promotion, Argo CD, CloudNativePG,
 > Vault-backed secrets, the auth service (invite registration, sessions, TOTP 2FA with recovery codes),
-> ForwardAuth, three-layer rate limiting, and monitoring with Prometheus, Loki, Grafana and Telegram alerts (M5).
-> In progress: the tenant runtime (M6), the isolated namespace each deployed app runs in. See [Roadmap](#roadmap).
+> ForwardAuth, three-layer rate limiting, monitoring with Prometheus, Loki, Grafana and Telegram alerts (M5), and
+> the tenant runtime (M6): an app from Git with its own Postgres, locked in its namespace and checked by an
+> isolation test suite. Next: the provisioner as microservices talking gRPC (M7). See [Roadmap](#roadmap).
 
 ## Tech stack
 
 | Area | Technology |
 |------|------------|
-| Backend | Go (stdlib `net/http`, `log/slog`), pgx + sqlc, goose migrations, OpenAPI (oapi-codegen) |
+| Backend | Go microservices (stdlib `net/http`, `log/slog`), pgx + sqlc, goose migrations, OpenAPI (oapi-codegen) |
+| Service-to-service (M7) | gRPC + Protocol Buffers (grpc-go, buf): `deploy-api` → `deployer`, with server streaming for live status |
 | Frontend (planned) | Next.js + React + TypeScript, React Flow canvas, Framer Motion |
 | Database | PostgreSQL (CloudNativePG operator): platform data and one database per tenant app |
 | Cache / rate limits | Redis (own Helm chart, ACL user, no persistence), used for login rate-limit counters |
@@ -43,10 +45,11 @@ flowchart LR
     subgraph k3s["k3s cluster (cp1 + worker1)"]
         T --> FE[Frontend + canvas<br/>planned]
         T --> AUTH[auth]
-        T --> PROV[Provisioner<br/>planned]
+        T --> DAPI[deploy-api<br/>M7]
+        DAPI ==>|gRPC| DEP[deployer<br/>M7]
         AUTH --> PG[(PostgreSQL)]
         AUTH --> R[(Redis<br/>rate limits)]
-        PROV -->|Argo CD Application| TEN
+        DEP -->|Argo CD Applications| TEN
         subgraph TEN["tenant namespace t-user-app"]
             APP[Node.js app] -->|wire| TDB[(Postgres)]
         end
@@ -57,6 +60,9 @@ flowchart LR
     ADMIN[Admin] -->|Tailscale| k3s
 ```
 
+- **Microservices:** `auth`, `deploy-api` (public REST + SSE) and `deployer` (internal gRPC, the only service
+  allowed to create tenants), later `assistant` (gRPC, LLM). Each owns its data and credentials; gRPC is used
+  where a typed contract and streaming matter. Design: [docs/roadmap.md](docs/roadmap.md).
 - **Single origin:** everything is served from one domain. `/` is the frontend and `/api/*` goes to the
   backend, so there is no CORS and sessions use secure cookies.
 - **Tenant apps** run each in a namespace `t-<user>-<app>` with guardrails the tenant can't change: no access
@@ -78,7 +84,8 @@ myCloud/
 │   │   ├── auth/              register, login, sessions, TOTP 2FA
 │   │   ├── identity/          trusted X-User-Id from ForwardAuth
 │   │   ├── metrics/           Prometheus metrics for every service
-│   │   └── provisioner/       deployment spec and apply   (planned, M7)
+│   │   └── deployspec/        deployment spec v1          (planned, M7)
+│   ├── gen/                   generated gRPC code         (planned, M7)
 │   ├── migrations/            database migrations
 │   ├── tests/                 integration tests
 │   └── Dockerfile
@@ -89,8 +96,11 @@ myCloud/
 │   ├── services/              per-service, per-env Helm values (auth/)
 │   ├── argocd/                Argo CD install, projects, ApplicationSets, platform and tenant apps
 │   └── platform/              cloudflared, External Secrets store, monitoring, tenant admission policies
+├── docs/                      roadmap.md (M7–M12, microservices and gRPC), architecture images
 ├── examples/                  demo-node-app/: the demo tenant app (M6)
 ├── infra/                     Ansible: Vault on a VPS (config, snapshots)
+├── proto/                     gRPC contracts, buf             (planned, M7)
+├── scripts/                   tenant-isolation-test.sh
 └── .github/workflows/
     ├── backend.yml            test → validate manifests → build → deploy to dev
     └── promote.yml            promote an image dev → qa → prod
@@ -162,7 +172,8 @@ docker run --rm -p 8080:8080 mycloud-api:local
 
 ## Roadmap
 
-Each milestone is documented in [`Milestones/`](Milestones/README.md).
+Each milestone is documented in [`Milestones/`](Milestones/README.md); the plan from M7 on, with the
+microservices and gRPC design, is in [`docs/roadmap.md`](docs/roadmap.md).
 
 | Milestone | What | Status |
 |---|---|---|
@@ -170,12 +181,12 @@ Each milestone is documented in [`Milestones/`](Milestones/README.md).
 | M1–M3 | Auth service: invites, argon2id, sessions, TOTP 2FA | Done |
 | M4 | ForwardAuth, NetworkPolicies, Redis, three-layer rate limiting | Done |
 | M5 | Monitoring: Prometheus, Grafana, Loki, Alloy, alerts to Telegram | Done |
-| M6 | Tenant runtime: isolated namespace, Node.js app from Git, Postgres, wildcard subdomain | In progress |
-| M7 | Provisioner: deployment spec, validation, Argo CD Applications, live status | Planned |
+| M6 | Tenant runtime: isolated namespace, Node.js app from Git, Postgres, wildcard subdomain, isolation tests | Done |
+| M7 | Provisioner as microservices: `deploy-api` (REST + SSE) and `deployer` (gRPC), spec v1, live status | Planned |
 | M8 | Frontend: home page, login, 2FA, invite registration | Planned |
 | M9 | Canvas (MVP): drag, wire, Apply | Planned |
-| M10 | Operate: backups and restore tests, tenant alerts, first invited users | Planned |
-| M11 | LLM layer: text to canvas, failed-deploy explainer | Planned |
+| M10 | Operate: backups and restore tests, tenant alerts, mTLS between services, first invited users | Planned |
+| M11 | LLM layer: `assistant` gRPC service, text to canvas, failed-deploy explainer | Planned |
 | M12 | Custom domains (optional) | Planned |
 
 ## Author

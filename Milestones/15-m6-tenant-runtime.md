@@ -20,7 +20,7 @@ flowchart LR
 | 1 | Guardrails: chart `tenant-base`, Argo CD projects `tenant-system` and `tenants`, admission policies, pod PID limit |
 | 2 | Chart `tenant-app` (Node.js from Git), wildcard tunnel route, demo app |
 | 3 | Postgres block (CNPG) and the wire |
-| 4 | Isolation test suite, fixes, docs |
+| 4 | Isolation test suite, docs, M6 closed |
 
 ## PR 1: guardrails ✅
 
@@ -92,7 +92,7 @@ Done when: `https://demo-mohedine.mohedine.dev` shows the demo page; the build l
 restart deploys the latest commit; a burst of requests gets `429`; an unknown `*.mohedine.dev` name gets Traefik's
 404; `grafana.mohedine.dev` still asks for Cloudflare Access.
 
-## PR 3: Postgres block and the wire
+## PR 3: Postgres block and the wire ✅
 
 ```mermaid
 flowchart LR
@@ -121,5 +121,44 @@ flowchart LR
 
 Done when: the demo page counts visits; the count survives deleting the database pod; `np-test` (not wired) and a pod
 in `mycloud-dev` can't reach `db-rw:5432`; `wire: false` removes `DATABASE_URL` and the path; the Cluster `db` is healthy.
+
+Fix after the merge: the pinned Postgres tags `18.6` / `17.11` (the newer ones weren't published), and the
+node-wide GHCR login removed from k3s (it broke every public ghcr.io pull with `403`; section 6 of the
+troubleshooting doc).
+
+## PR 4: isolation test suite ✅
+
+```mermaid
+flowchart LR
+  subgraph probe[t-mohedine-probe · created by the script]
+    R[runner]
+  end
+  subgraph demo[t-mohedine-demo]
+    W[web] -->|wire| D[(db)]
+  end
+  R -->|443| NET[npm, GitHub]
+  R -. blocked .-> W & D
+  R -. blocked .-> P[platform, monitoring, Argo CD,<br/>LAN, nodes, API, Tailscale]
+  W -. blocked .-> R
+  W -. blocked .-> API[Kubernetes API]
+```
+
+1. **`scripts/tenant-isolation-test.sh`**: creates a throwaway second tenant with the real `tenant-base` chart,
+   runs 23 network checks (from that tenant and from the demo's wired `web` container) and 9 admission checks
+   (server-side dry run), prints a ✅/❌ table, cleans up and exits non-zero on any failure. One command replaces
+   the manual tests of PRs 1–3.
+2. **CI**: `shellcheck` on `scripts/*.sh`.
+3. **Docs**: how to run and read the suite, tenants and environments (no copies on promotion; the M7 naming rule
+   and chart release tags), the node-wide registry login problem.
+4. **Roadmap with microservices and gRPC**: [docs/roadmap.md](../docs/roadmap.md) for M7–M12.
+
+Done when: `scripts/tenant-isolation-test.sh` ends with `32 checks, 0 failed`, and the probe namespace is gone
+afterwards.
+
+## Outcome
+
+One tenant app runs end to end without any platform code: built from Git, with its own Postgres, on its own
+subdomain, locked in by six independent layers, and the lock is checked by one script. M7 automates what is
+done here by hand: the deployer creates exactly these two Applications per app.
 
 Setup and checks: [Troubleshooting/tenants.md](../Troubleshooting/tenants.md).
