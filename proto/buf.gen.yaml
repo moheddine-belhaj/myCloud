@@ -1,7 +1,8 @@
 # Code generation: Go messages + gRPC stubs into backend/gen, committed and checked in CI.
 # Plugin versions are pinned in .github/workflows/backend.yml (job proto). See README.md.
+# No "clean: true": it would empty backend/gen and delete its README. When a .proto file is
+# removed, delete its generated folder by hand (proto/README.md).
 version: v2
-clean: true
 plugins:
   - local: protoc-gen-go
     out: ../backend/gen

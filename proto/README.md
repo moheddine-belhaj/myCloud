@@ -51,6 +51,9 @@ sequenceDiagram
    - `buf breaking` finds a change that breaks existing clients against `main` (removed field or RPC, renumbered field, changed type);
    - `buf generate` gives a different `backend/gen` than the committed one.
 
+Removing a whole `.proto` file: also delete its folder under `backend/gen/` (buf only writes files, it
+doesn't remove old ones, so the `README.md` there survives a regeneration).
+
 A change that has to break clients gets a new package (`mycloud.deployer.v2`) next to v1, never an edit of v1.
 
 ## Versions
