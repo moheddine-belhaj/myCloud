@@ -1,0 +1,1 @@
+{"version": 1, "name": "demo", "services": [{"id": "web", "type": "node", "repo": "https://evil.example/a/b"}]}

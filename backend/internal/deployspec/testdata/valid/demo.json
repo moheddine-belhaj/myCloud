@@ -1,0 +1,17 @@
+{
+  "version": 1,
+  "name": "demo",
+  "services": [
+    {
+      "id": "web",
+      "type": "node",
+      "runtime": "24",
+      "repo": "https://github.com/moheddine-belhaj/myCloud.git",
+      "ref": "main",
+      "path": "examples/demo-node-app",
+      "env": { "GREETING": "Hello from MyCloud" }
+    },
+    { "id": "db", "type": "postgres", "version": "18" }
+  ],
+  "wires": [{ "from": "web", "to": "db" }]
+}

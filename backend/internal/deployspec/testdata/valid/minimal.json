@@ -1,0 +1,7 @@
+{
+  "version": 1,
+  "name": "hello",
+  "services": [
+    { "id": "web", "type": "node", "repo": "https://github.com/moheddine-belhaj/myCloud.git" }
+  ]
+}
