@@ -12,6 +12,19 @@ spec:
   policyTypes:
     - Ingress
   ingress:
+    {{- if .Values.grpc.enabled }}
+    {{- with .Values.grpc.clients }}
+    # gRPC: only the listed services' pods, in this namespace.
+    - from:
+        {{- range . }}
+        - podSelector:
+            matchLabels:
+              app.kubernetes.io/name: {{ . }}
+        {{- end }}
+      ports:
+        - port: grpc
+    {{- end }}
+    {{- else }}
     - from:
         - namespaceSelector:
             matchLabels:
@@ -24,6 +37,7 @@ spec:
         {{- if .Values.internalPort }}
         - port: internal
         {{- end }}
+    {{- end }}
     {{- if .Values.metrics.enabled }}
     - from:
         - namespaceSelector:

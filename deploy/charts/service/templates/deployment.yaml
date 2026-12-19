@@ -1,3 +1,6 @@
+{{- if and .Values.grpc.enabled .Values.ingress.enabled }}
+{{- fail "a gRPC service has no Ingress: set ingress.enabled: false" }}
+{{- end -}}
 apiVersion: apps/v1
 kind: Deployment
 metadata:
@@ -15,7 +18,10 @@ spec:
       labels:
         {{- include "service.labels" . | nindent 8 }}
     spec:
-      automountServiceAccountToken: false
+      {{- if .Values.serviceAccount.create }}
+      serviceAccountName: {{ include "service.name" . }}
+      {{- end }}
+      automountServiceAccountToken: {{ .Values.serviceAccount.automountToken }}
       {{- with .Values.imagePullSecrets }}
       imagePullSecrets:
         {{- toYaml . | nindent 8 }}
@@ -37,8 +43,13 @@ spec:
           image: "{{ required "image.repository is required" .Values.image.repository }}:{{ required "image.tag is required" .Values.image.tag }}"
           imagePullPolicy: IfNotPresent
           ports:
+            {{- if .Values.grpc.enabled }}
+            - name: grpc
+              containerPort: {{ .Values.grpc.port }}
+            {{- else }}
             - name: http
               containerPort: {{ .Values.port }}
+            {{- end }}
             {{- if .Values.internalPort }}
             - name: internal
               containerPort: {{ .Values.internalPort }}
@@ -48,8 +59,15 @@ spec:
               containerPort: {{ .Values.metrics.port }}
             {{- end }}
           env:
+            {{- if .Values.grpc.enabled }}
+            - name: GRPC_ADDR
+              value: ":{{ .Values.grpc.port }}"
+            - name: GRPC_REFLECTION
+              value: {{ .Values.grpc.reflection | quote }}
+            {{- else }}
             - name: ADDR
               value: ":{{ .Values.port }}"
+            {{- end }}
             {{- if .Values.internalPort }}
             - name: INTERNAL_ADDR
               value: ":{{ .Values.internalPort }}"
@@ -84,12 +102,22 @@ spec:
                   name: {{ required (printf "secretEnv.%s.secret is required" $name) $ref.secret }}
                   key: {{ required (printf "secretEnv.%s.key is required" $name) $ref.key }}
             {{- end }}
+          {{- if .Values.grpc.enabled }}
+          # Kubernetes' built-in gRPC probe calls grpc.health.v1.Health/Check (empty service = the whole server).
+          readinessProbe:
+            grpc: { port: {{ .Values.grpc.port }} }
+            periodSeconds: 5
+          livenessProbe:
+            grpc: { port: {{ .Values.grpc.port }} }
+            periodSeconds: 10
+          {{- else }}
           readinessProbe:
             httpGet: { path: /readyz, port: http }
             periodSeconds: 5
           livenessProbe:
             httpGet: { path: /healthz, port: http }
             periodSeconds: 10
+          {{- end }}
           resources:
             {{- toYaml .Values.resources | nindent 12 }}
           securityContext:
