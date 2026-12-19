@@ -1,0 +1,26 @@
+# deployer (M7): gRPC only, no HTTP API, no Ingress. See README.md.
+image:
+  repository: ghcr.io/moheddine-belhaj/mycloud-deployer
+
+imagePullSecrets:
+  - name: ghcr-pull
+
+# DeployerService on :9000. Only deploy-api's pods may call it (deploy-api arrives in M7 PR 3).
+grpc:
+  enabled: true
+  clients: [deploy-api]
+
+# /metrics on :9090 for Prometheus: gRPC calls by method and code (ServiceMonitor + NetworkPolicy rule).
+metrics:
+  enabled: true
+
+# Own ServiceAccount, still without a token and without any Role: rights come in M7 PR 4.
+serviceAccount:
+  create: true
+
+networkPolicy:
+  enabled: true
+
+resources:
+  requests: { cpu: 10m, memory: 24Mi }
+  limits: { memory: 96Mi }
