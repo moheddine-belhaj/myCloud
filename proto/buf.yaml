@@ -1,0 +1,10 @@
+# buf v2 module with MyCloud's gRPC contracts (M7). Run buf from this folder. See README.md.
+version: v2
+modules:
+  - path: .
+lint:
+  use:
+    - STANDARD
+breaking:
+  use:
+    - FILE
