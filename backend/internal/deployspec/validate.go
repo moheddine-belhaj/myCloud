@@ -105,6 +105,14 @@ func (s *Spec) Validate() error {
 	return c.result()
 }
 
+// CheckOwner checks an owner and app name without a spec, e.g. for a delete or a status watch.
+func CheckOwner(user, app string) error {
+	c := &checker{}
+	checkName(c, "user", user, reservedUsers)
+	checkName(c, "app", app, reservedApps)
+	return c.result()
+}
+
 // checkName applies the user/app name rule shared with tenant-base.
 func checkName(c *checker, path, name string, reserved []string) {
 	switch {

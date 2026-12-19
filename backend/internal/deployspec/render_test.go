@@ -115,3 +115,14 @@ func TestRenderCopiesEnv(t *testing.T) {
 		t.Fatal("release env shares memory with the spec")
 	}
 }
+
+// TestCheckOwner checks the name rules used without a spec.
+func TestCheckOwner(t *testing.T) {
+	if err := CheckOwner("mohedine", "demo"); err != nil {
+		t.Fatal(err)
+	}
+	var errs Errors
+	if !errors.As(CheckOwner("dev", "grafana"), &errs) || len(errs) != 2 {
+		t.Fatalf("want 2 errors, got %v", errs)
+	}
+}

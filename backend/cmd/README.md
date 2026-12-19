@@ -3,6 +3,7 @@
 One subfolder per runnable program, each with `main.go` and a test. By Go convention `main.go` only wires things together; logic lives in `internal/`.
 
 - `api/` – the hello-world API (`/healthz`, `/readyz`, `/version`).
+- `deployer/` – the gRPC DeployerService (M7): serves gRPC on `GRPC_ADDR` (`:9000`) with the standard health service and, with `GRPC_REFLECTION=true` (dev), reflection for grpcurl; metrics on `METRICS_ADDR`. No HTTP API. See `internal/deployer/README.md` and `proto/README.md`.
 - `auth/` – the auth service. `serve` (default) loads config, opens the Postgres pool, runs migrations, serves health probes, `GET /api/auth/version` and the auth routes (register, login, 2FA login step, logout, `/me`, admin invites, 2FA setup/enable/disable, recovery codes), runs an hourly cleanup of expired sessions and 2FA challenges, and shuts down gracefully on SIGTERM. `cli.go` adds admin commands run inside the pod: `create-admin --email EMAIL` (password on stdin, so it never shows in the process list) `create-invite --ttl 72h` and `reset-2fa --email EMAIL` (removes 2FA and ends all sessions for a user who lost both phone and recovery codes; verify identity out of band first).
 
 Both services also listen on `METRICS_ADDR` (`:9090`, only `GET /metrics`, see `internal/metrics/README.md`); auth adds two counters in `auth/metrics.go` (lockouts and limiter Redis errors).
