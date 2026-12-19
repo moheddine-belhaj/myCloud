@@ -15,6 +15,21 @@ port: 8080
 # named "internal". The Ingress never routes to it. 0 = off.
 internalPort: 0
 
+# gRPC service (M7): the pod serves gRPC on grpc.port (env GRPC_ADDR) instead of HTTP: no port
+# "http", no Ingress, probes use the gRPC health protocol. With networkPolicy.enabled only the pods
+# named in clients (label app.kubernetes.io/name, same namespace) may connect. See README.md.
+grpc:
+  enabled: false
+  port: 9000
+  clients: []              # e.g. [deploy-api]; empty = nobody
+  reflection: false        # GRPC_REFLECTION: lets grpcurl list the API; dev only
+
+# Own ServiceAccount for the pods (M7). Without a token unless automountToken: the token
+# is what lets a pod call the Kubernetes API, so only a service with a Role needs it.
+serviceAccount:
+  create: false
+  automountToken: false
+
 # Prometheus metrics (M5): the app always listens on METRICS_ADDR (":9090").
 # enabled adds the container port and Service port "metrics", a ServiceMonitor
 # and, with networkPolicy.enabled, ingress from Prometheus on that port only.

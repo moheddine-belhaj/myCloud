@@ -51,6 +51,10 @@ jobs:
           # Helm services
           for v in deploy/services/*/$from/values.yaml; do
             svc=$(echo "$v" | cut -d/ -f3)
+            if [ ! -f "deploy/services/$svc/$TARGET/values.yaml" ]; then
+              echo "::notice::$svc has no $TARGET folder yet: not promoted"   # e.g. deployer until deploy-api exists
+              continue
+            fi
             tag=$(yq '.image.tag' "$v")
             check "$svc" "$tag"
             yq -i ".image.tag = \"$tag\"" "deploy/services/$svc/$TARGET/values.yaml"

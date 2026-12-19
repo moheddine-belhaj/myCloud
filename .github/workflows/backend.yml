@@ -5,6 +5,7 @@ on:
     branches: [main]
     paths:
       - "backend/**"
+      - "proto/**"
       - ".github/workflows/backend.yml"
   pull_request:
     branches: [main]          # no paths filter: required checks must always report
@@ -67,6 +68,48 @@ jobs:
         run: sqlc diff
       - run: go vet ./...
       - run: go test -race ./...
+
+  proto:
+    # gRPC contracts (M7): buf lint, no breaking change against main, generated Go code up to date.
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+      - uses: bufbuild/buf-action@v1
+        with:
+          version: 1.76.0
+          setup_only: true
+      - uses: actions/setup-go@v6
+        with:
+          go-version-file: backend/go.mod
+          cache: false
+      - name: Lint
+        working-directory: proto
+        run: buf lint
+      - name: No breaking change against main
+        # FILE rules: no renamed or renumbered fields, no removed RPCs. A real break = a new package (v2).
+        working-directory: proto
+        run: |
+          if git cat-file -e origin/main:proto/buf.yaml 2>/dev/null; then
+            buf breaking --against "https://github.com/${{ github.repository }}.git#branch=main,subdir=proto"
+          else
+            echo "proto/ is not on main yet: nothing to compare"
+          fi
+      - name: Generated code is up to date
+        # Same plugin versions as the committed code; see proto/README.md.
+        run: |
+          set -euo pipefail
+          go install google.golang.org/protobuf/cmd/protoc-gen-go@v1.36.12
+          go install google.golang.org/grpc/cmd/protoc-gen-go-grpc@v1.6.2
+          (cd proto && buf generate)
+          if [ -n "$(git status --porcelain backend/gen)" ]; then
+            git status --porcelain backend/gen; git diff backend/gen | head -50
+            echo "::error::backend/gen is out of date: run 'buf generate' in proto/ and commit backend/gen"
+            exit 1
+          fi
 
   validate-manifests:
     runs-on: ubuntu-latest
@@ -229,7 +272,7 @@ jobs:
         run: shellcheck -S warning scripts/*.sh
 
   build:
-    needs: [test, validate-manifests]
+    needs: [test, proto, validate-manifests]
     if: github.event_name == 'push'
     runs-on: ubuntu-latest
     permissions:
@@ -237,7 +280,7 @@ jobs:
       packages: write
     strategy:
       matrix:
-        service: [api, auth]      # one entry per folder in backend/cmd
+        service: [api, auth, deployer]      # one entry per folder in backend/cmd
     steps:
       - uses: actions/checkout@v5
       - id: vars

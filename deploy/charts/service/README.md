@@ -15,6 +15,7 @@ Instead of copying Deployment/Service/Ingress YAML per service, a service is jus
   - `middlewares.yaml` – only with `forwardAuth.provide: true` (auth): the Traefik Middlewares `forwardauth` and `strip-identity` for the namespace (see below).
   - `networkpolicy.yaml` – only with `networkPolicy.enabled: true`: the pods accept ingress only from the Traefik pods (`traefikNamespace` + `traefikLabels`), on ports `http` and `internal`; with `metrics.enabled` also from the Prometheus pods (`prometheusNamespace` + `prometheusLabels`) on port `metrics` only.
   - `servicemonitor.yaml` – only with `metrics.enabled: true`: Prometheus scrapes `/metrics` on the Service port `metrics` (see [Metrics](#metrics-m5)).
+  - `serviceaccount.yaml` – only with `serviceAccount.create: true`: an own ServiceAccount, without a token unless `serviceAccount.automountToken` (see [gRPC services](#grpc-services-m7)).
   - `externalsecret.yaml` – one `ExternalSecret` per `externalSecrets` entry: ESO copies a Vault path into a Secret (sync wave -1, so it exists before the pods start).
 
 ## Templating concepts used
@@ -51,6 +52,21 @@ Every service listens on `METRICS_ADDR` (`:9090`, set by the chart) and serves o
 | NetworkPolicy rule | only pods `app.kubernetes.io/name=prometheus` in `monitoring` may reach port `metrics` |
 
 What the service exports: `backend/internal/metrics/README.md`.
+
+## gRPC services (M7)
+
+`grpc.enabled: true` turns the release into a gRPC service (the deployer):
+
+| Object | HTTP service (default) | gRPC service |
+|---|---|---|
+| container port, env | `http`, `ADDR=:8080` | `grpc`, `GRPC_ADDR=:9000`, `GRPC_REFLECTION` |
+| probes | `GET /readyz`, `GET /healthz` | Kubernetes' built-in `grpc:` probe → `grpc.health.v1.Health/Check` |
+| Service port | `http` 80 | `grpc` 9000, `appProtocol: kubernetes.io/h2c` |
+| NetworkPolicy | Traefik → `http` (+ `internal`) | only pods `app.kubernetes.io/name` in `grpc.clients`, same namespace → `grpc` |
+| Ingress | optional | refused (`fail`): a gRPC service is never public |
+
+`metrics` works the same for both. `serviceAccount.create: true` gives the pods their own ServiceAccount
+(name = release); `automountToken` stays `false` until the service has a Role (deployer: M7 PR 4).
 
 ## Layered values (last wins)
 

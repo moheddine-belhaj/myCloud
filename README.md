@@ -22,7 +22,7 @@ a layered security setup, all built and run from a home lab.
 | Area | Technology |
 |------|------------|
 | Backend | Go microservices (stdlib `net/http`, `log/slog`), pgx + sqlc, goose migrations, OpenAPI (oapi-codegen) |
-| Service-to-service (M7) | gRPC + Protocol Buffers (grpc-go, buf): `deploy-api` → `deployer`, with server streaming for live status |
+| Service-to-service (M7) | gRPC + Protocol Buffers (grpc-go, buf): `deploy-api` → `deployer`, with server streaming for live status; contracts in `proto/` |
 | Frontend (planned) | Next.js + React + TypeScript, React Flow canvas, Framer Motion |
 | Database | PostgreSQL (CloudNativePG operator): platform data and one database per tenant app |
 | Cache / rate limits | Redis (own Helm chart, ACL user, no persistence), used for login rate-limit counters |
@@ -78,7 +78,7 @@ flowchart LR
 ```
 myCloud/
 ├── backend/                   Go API
-│   ├── cmd/                   entry points: api/, auth/
+│   ├── cmd/                   entry points: api/, auth/, deployer/ (gRPC)
 │   ├── config/                configuration from environment variables
 │   ├── internal/
 │   │   ├── health/            /healthz and /readyz probes
@@ -86,7 +86,7 @@ myCloud/
 │   │   ├── identity/          trusted X-User-Id from ForwardAuth
 │   │   ├── metrics/           Prometheus metrics for every service
 │   │   └── deployspec/        deployment spec v1: parse, validate, map onto the tenant charts (M7)
-│   ├── gen/                   generated gRPC code         (planned, M7)
+│   ├── gen/                   Go code generated from proto/ (don't edit)
 │   ├── tools/                 specctl: check specs, print chart values (not a service)
 │   ├── migrations/            database migrations
 │   ├── tests/                 integration tests
@@ -101,7 +101,7 @@ myCloud/
 ├── docs/                      roadmap.md (M7–M12, microservices and gRPC), architecture images
 ├── examples/                  demo-node-app/: the demo tenant app (M6)
 ├── infra/                     Ansible: Vault on a VPS (config, snapshots)
-├── proto/                     gRPC contracts, buf             (planned, M7)
+├── proto/                     gRPC contracts (buf): deployer/v1 (M7)
 ├── scripts/                   tenant-isolation-test.sh
 └── .github/workflows/
     ├── backend.yml            test → validate manifests → build → deploy to dev

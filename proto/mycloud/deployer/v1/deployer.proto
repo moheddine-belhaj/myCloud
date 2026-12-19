@@ -1,0 +1,76 @@
+syntax = "proto3";
+
+package mycloud.deployer.v1;
+
+import "google/protobuf/timestamp.proto";
+
+option go_package = "github.com/moheddine-belhaj/mycloud/backend/gen/mycloud/deployer/v1;deployerv1";
+
+// DeployerService creates, removes and watches tenant apps. It is the only MyCloud service with
+// rights in the cluster, and deploy-api is its only caller (NetworkPolicy). See proto/README.md.
+service DeployerService {
+  // Apply creates or updates the app's two Argo CD Applications. Safe to repeat.
+  rpc Apply(ApplyRequest) returns (ApplyResponse);
+  // Delete removes the app with its namespace and database. Safe to repeat.
+  rpc Delete(DeleteRequest) returns (DeleteResponse);
+  // WatchStatus streams the app's phase, first the current one, until the client cancels.
+  rpc WatchStatus(WatchStatusRequest) returns (stream WatchStatusResponse);
+}
+
+// AppRef names one tenant app; its namespace is t-<user>-<app>.
+message AppRef {
+  // Owner, from deploy-api's session (ForwardAuth), never from the spec.
+  string user = 1;
+  // App name; must equal the spec's name.
+  string app = 2;
+}
+
+message ApplyRequest {
+  AppRef app = 1;
+  // Deployment spec v1 as JSON (backend/internal/deployspec). The deployer parses and validates it again.
+  bytes spec_json = 2;
+  // Rollout revision, bumped by deploy-api on every redeploy.
+  string revision = 3;
+  // Values for secret names listed in the spec. Written to Vault only; never stored, returned or logged.
+  map<string, string> secrets = 4;
+}
+
+message ApplyResponse {
+  // t-<user>-<app>
+  string namespace = 1;
+  // https://<app>-<user>.mohedine.dev, empty when the app isn't public.
+  string url = 2;
+  // The revision that was applied.
+  string revision = 3;
+}
+
+message DeleteRequest {
+  AppRef app = 1;
+}
+
+message DeleteResponse {}
+
+message WatchStatusRequest {
+  AppRef app = 1;
+}
+
+// Phase of a tenant app, as the canvas shows it on the block.
+enum Phase {
+  PHASE_UNSPECIFIED = 0;
+  // Applications created, Argo CD hasn't synced yet.
+  PHASE_PENDING = 1;
+  // The init container clones the repo and runs npm.
+  PHASE_BUILDING = 2;
+  // The app container runs, the startup probe hasn't passed yet.
+  PHASE_STARTING = 3;
+  PHASE_RUNNING = 4;
+  PHASE_FAILED = 5;
+  PHASE_DELETED = 6;
+}
+
+message WatchStatusResponse {
+  Phase phase = 1;
+  // Short and safe to show the user, e.g. "npm ci failed (exit 1)".
+  string message = 2;
+  google.protobuf.Timestamp time = 3;
+}

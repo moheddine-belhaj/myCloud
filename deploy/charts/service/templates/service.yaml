@@ -8,9 +8,17 @@ spec:
   selector:
     {{- include "service.selectorLabels" . | nindent 4 }}
   ports:
+    {{- if .Values.grpc.enabled }}
+    # gRPC over plain HTTP/2 inside the cluster; only clients allowed by the NetworkPolicy get through.
+    - name: grpc
+      port: {{ .Values.grpc.port }}
+      targetPort: grpc
+      appProtocol: kubernetes.io/h2c
+    {{- else }}
     - name: http
       port: 80
       targetPort: http
+    {{- end }}
     {{- if .Values.internalPort }}
     # Cluster-only port (no Ingress), e.g. auth's ForwardAuth endpoint for Traefik.
     - name: internal

@@ -30,7 +30,7 @@ sequenceDiagram
 | 4 | Apply and Delete for real: Applications, env prefixes, pinned chart tags, secrets to Vault, minimal RBAC |
 | 5 | Live status: `WatchStatus` → SSE, metrics, alerts, Grafana row |
 
-## PR 1: deployment spec v1
+## PR 1: deployment spec v1 ✅
 
 ```mermaid
 flowchart LR
@@ -58,3 +58,37 @@ Done when: `go test ./internal/deployspec/ ./tools/...` passes, and the CI step 
 examples through the tenant charts" prints `demo.json renders the same manifests as app-mohedine-demo`.
 
 Details, field table and mapping: [backend/internal/deployspec/README.md](../backend/internal/deployspec/README.md).
+
+## PR 2: proto and deployer skeleton
+
+```mermaid
+flowchart LR
+  P[proto/…/deployer.proto] -->|buf generate| G[backend/gen/…/deployerv1]
+  G --> S[cmd/deployer<br/>gRPC :9000]
+  G -.-> C[deploy-api, PR 3]
+  C -. NetworkPolicy: only deploy-api .-> S
+  K[kubelet] -->|grpc probe| S
+  PR[Prometheus] -->|:9090| S
+```
+
+1. **Contract** `proto/mycloud/deployer/v1/deployer.proto`: `DeployerService` with `Apply`, `Delete` and the
+   server stream `WatchStatus`; the spec travels as JSON (`spec_json`), secrets as a map that is never stored or
+   logged. `buf.yaml` (lint STANDARD, breaking FILE), `buf.gen.yaml` → `backend/gen`, committed.
+2. **`backend/internal/grpcserver`**: the server every gRPC service uses: panic recovery, metrics
+   (`mycloud_grpc_server_handled_total`, `…_handling_seconds`), one log line per call without bodies, 256 KiB
+   requests, keepalive, graceful stop with health `NOT_SERVING` first.
+3. **`backend/internal/deployer`**: the service; every method validates its request in full
+   (`InvalidArgument` + `BadRequest` field violations) and then answers `Unimplemented` until PR 4/5.
+4. **`backend/cmd/deployer`**: gRPC on `:9000`, health service, reflection only with `GRPC_REFLECTION=true`
+   (dev), metrics on `:9090`.
+5. **Chart `service` 0.3.0**: an opt-in `grpc` block (gRPC port and probes, NetworkPolicy from named client
+   pods only, Ingress refused) and an optional own ServiceAccount without a token. Auth renders unchanged.
+6. **`deploy/services/deployer`**: dev only; `clients: [deploy-api]`; `promote.yml` skips services without a
+   folder for the target environment.
+7. **CI**: job `proto` (buf lint, buf breaking against `main`, generated code up to date); `deployer` in the
+   build matrix; workflow also runs on `proto/**` changes.
+
+Done when: `deployer-dev` is Healthy; grpcurl from a pod labelled `deploy-api` lists the service, gets
+`SERVING`, `InvalidArgument` for a bad request and `Unimplemented` for a valid one; the same pod without the
+label times out; `mycloud_grpc_server_handled_total` shows the calls. Steps:
+[Troubleshooting/deployer.md](../Troubleshooting/deployer.md).
