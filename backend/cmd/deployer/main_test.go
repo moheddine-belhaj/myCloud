@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"net"
+	"os"
 	"testing"
 	"time"
 
@@ -22,7 +23,7 @@ import (
 // dial starts the real server on an in-memory listener and returns a client connection.
 func dial(t *testing.T, cfg config) *grpc.ClientConn {
 	t.Helper()
-	srv, hs := newServer(cfg, metrics.New("test"))
+	srv, hs := newServer(cfg, metrics.New("test"), nil)
 	lis := bufconn.Listen(1 << 20)
 	ctx, cancel := context.WithCancel(context.Background())
 	done := make(chan error, 1)
@@ -90,9 +91,33 @@ func TestLoadConfig(t *testing.T) {
 	if err != nil || cfg.grpcAddr != ":9000" || cfg.metricsAddr != ":9090" || cfg.reflection {
 		t.Fatalf("defaults: %+v %v", cfg, err)
 	}
-	env := map[string]string{"GRPC_REFLECTION": "maybe"}
-	if _, err := loadConfig(func(k string) string { return env[k] }); err == nil {
-		t.Fatal("accepted GRPC_REFLECTION=maybe")
+	if cfg.tenants.Env != "" || cfg.tenants.ArgoNamespace != "argocd" || cfg.tenants.ChartRevision != "main" {
+		t.Fatalf("tenant defaults: %+v", cfg.tenants)
+	}
+	env := map[string]string{"TENANT_ENV": "dev", "ARGOCD_NAMESPACE": "gitops", "TENANT_CHART_REVISION": "tenant-charts-v1"}
+	cfg, err = loadConfig(func(k string) string { return env[k] })
+	if err != nil || cfg.tenants.Env != "dev" || cfg.tenants.ArgoNamespace != "gitops" || cfg.tenants.ChartRevision != "tenant-charts-v1" {
+		t.Fatalf("tenant settings: %+v %v", cfg.tenants, err)
+	}
+	for k, v := range map[string]string{"GRPC_REFLECTION": "maybe", "TENANT_ENV": "prod"} {
+		if _, err := loadConfig(func(name string) string { return map[string]string{k: v}[name] }); err == nil {
+			t.Errorf("accepted %s=%s", k, v)
+		}
+	}
+}
+
+// TestKubeClientInAPodNeedsAToken fails at startup instead of running without access.
+func TestKubeClientInAPodNeedsAToken(t *testing.T) {
+	if _, err := os.Stat("/var/run/secrets/kubernetes.io/serviceaccount/ca.crt"); err == nil {
+		t.Skip("running in a pod")
+	}
+	t.Setenv("KUBERNETES_SERVICE_HOST", "10.43.0.1")
+	t.Setenv("KUBERNETES_SERVICE_PORT", "443")
+	if _, err := kubeClient(os.Getenv); err == nil {
+		t.Fatal("started without the ServiceAccount files")
+	}
+	if k, err := kubeClient(func(string) string { return "" }); k != nil || err != nil {
+		t.Fatalf("outside a pod: %v %v", k, err)
 	}
 }
 

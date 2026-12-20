@@ -158,12 +158,10 @@ func (s *Service) Deploy(ctx context.Context, who identity.Identity, rawSpec []b
 		Secrets:  secrets,
 	})
 	d.Status, d.StatusMessage, err = applyOutcome(callErr)
-	if resp != nil {
+	if d.Status == StatusApplied {
 		d.URL = resp.GetUrl()
-	} else if d.Status == StatusApplied {
-		d.URL = appURL(spec, app.OwnerName)
 	}
-	s.finish(ctx, app, rev.Revision, d.Status, d.StatusMessage, who, "deploy")
+	s.finish(ctx, app, rev.Revision, d.Status, d.StatusMessage, d.URL, who, "deploy")
 	if created && d.Status != StatusApplied {
 		if dbErr := s.q.DeleteApp(context.WithoutCancel(ctx), app.ID); dbErr != nil {
 			slog.ErrorContext(ctx, "remove app after failed first deploy", "app", app.Name, "err", dbErr)
@@ -212,8 +210,7 @@ func (s *Service) List(ctx context.Context, who identity.Identity) ([]Deployment
 	out := make([]Deployment, 0, len(rows))
 	for _, r := range rows {
 		d := Deployment{App: r.Name, Owner: r.OwnerName, Revision: r.Revision, Status: r.Status,
-			StatusMessage: r.StatusMessage, CreatedAt: r.CreatedAt.Time, UpdatedAt: r.UpdatedAt.Time}
-		d.URL = urlFromStored(r.Spec, r.OwnerName, r.Status)
+			StatusMessage: r.StatusMessage, URL: r.Url, CreatedAt: r.CreatedAt.Time, UpdatedAt: r.UpdatedAt.Time}
 		out = append(out, d)
 	}
 	return out, nil
@@ -241,8 +238,7 @@ func (s *Service) Get(ctx context.Context, who identity.Identity, name string) (
 		return Deployment{}, fmt.Errorf("get revision: %w", err)
 	}
 	d := Deployment{App: app.Name, Owner: app.OwnerName, Revision: latest.Revision, Status: latest.Status,
-		StatusMessage: latest.StatusMessage, CreatedAt: app.CreatedAt.Time, UpdatedAt: latest.CreatedAt.Time, Spec: latest.Spec}
-	d.URL = urlFromStored(latest.Spec, app.OwnerName, latest.Status)
+		StatusMessage: latest.StatusMessage, URL: latest.Url, CreatedAt: app.CreatedAt.Time, UpdatedAt: latest.CreatedAt.Time, Spec: latest.Spec}
 	for _, r := range revs {
 		d.Revisions = append(d.Revisions, RevisionInfo{Revision: r.Revision, Status: r.Status, StatusMessage: r.StatusMessage, CreatedAt: r.CreatedAt.Time})
 	}
@@ -292,8 +288,8 @@ func (s *Service) storeRevision(ctx context.Context, who identity.Identity, owne
 }
 
 // finish records the deployer's answer on the revision and in the audit log.
-func (s *Service) finish(ctx context.Context, app store.App, revision int32, st, msg string, who identity.Identity, action string) {
-	if err := s.q.SetRevisionStatus(ctx, store.SetRevisionStatusParams{AppID: app.ID, Revision: revision, Status: st, StatusMessage: msg}); err != nil {
+func (s *Service) finish(ctx context.Context, app store.App, revision int32, st, msg, url string, who identity.Identity, action string) {
+	if err := s.q.SetRevisionStatus(ctx, store.SetRevisionStatusParams{AppID: app.ID, Revision: revision, Status: st, StatusMessage: msg, Url: url}); err != nil {
 		slog.ErrorContext(ctx, "set revision status", "app", app.Name, "revision", revision, "err", err)
 	}
 	s.audit(ctx, who, action, app.Name, &revision, st, msg)
@@ -401,24 +397,4 @@ func renameField(f string) string {
 		return "spec." + f[len("spec_json."):]
 	}
 	return f
-}
-
-// appURL is https://<app>-<owner>.mohedine.dev, or "" for an app that isn't public.
-func appURL(spec *deployspec.Spec, owner string) string {
-	if n := spec.Node(); n == nil || n.Public == nil || !*n.Public {
-		return ""
-	}
-	return "https://" + spec.Name + "-" + owner + "." + deployspec.Domain
-}
-
-// urlFromStored rebuilds the URL from a stored spec, only once a revision was applied.
-func urlFromStored(raw json.RawMessage, owner, st string) string {
-	if st != StatusApplied {
-		return ""
-	}
-	spec, err := deployspec.Parse(raw)
-	if err != nil {
-		return ""
-	}
-	return appURL(spec, owner)
 }

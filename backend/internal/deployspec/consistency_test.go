@@ -86,6 +86,9 @@ func TestRulesMatchTenantCharts(t *testing.T) {
 		same(t, name+" reserved users", sorted(reservedUsers), stringList(t, at(t, p(schema, "user"), "not", "enum")))
 		same(t, name+" reserved apps", sorted(reservedApps), stringList(t, at(t, p(schema, "app"), "not", "enum")))
 	}
+	for name, schema := range map[string]map[string]any{"tenant-app": app, "tenant-base": base} {
+		same(t, name+" environments", sorted(Environments), stringList(t, at(t, p(schema, "environment"), "enum")))
+	}
 	same(t, "runtimes", sorted(runtimes), stringList(t, at(t, p(app, "runtime"), "enum")))
 	same(t, "repo pattern", repoPattern, at(t, p(app, "source"), "properties", "repo", "pattern"))
 	same(t, "ref pattern", refPattern, at(t, p(app, "source"), "properties", "ref", "pattern"))
@@ -111,7 +114,7 @@ func TestRenderedValuesFitTenantApp(t *testing.T) {
 	schema := loadJSON(t, filepath.Join(chartsDir, "tenant-app/values.schema.json"))
 	props := at(t, schema, "properties").(map[string]any)
 	required := stringList(t, at(t, schema, "required"))
-	r, err := Render(mustParse(t, "shop.json"), "mohedine", "1")
+	r, err := Render(mustParse(t, "shop.json"), "mohedine", "", "1")
 	if err != nil {
 		t.Fatal(err)
 	}

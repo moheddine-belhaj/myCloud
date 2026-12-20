@@ -43,18 +43,11 @@ func fields(t *testing.T, err error) map[string]bool {
 	return out
 }
 
-// TestApplyValidIsUnimplemented checks a valid request passes validation and then says "not yet".
-func TestApplyValidIsUnimplemented(t *testing.T) {
-	req := &deployerv1.ApplyRequest{
-		App:      &deployerv1.AppRef{User: "mohedine", App: "demo"},
-		SpecJson: demoSpec(t),
-		Revision: "2",
-	}
-	if _, err := New().Apply(context.Background(), req); status.Code(err) != codes.Unimplemented {
-		t.Fatalf("want Unimplemented, got %v", err)
-	}
-	rel, err := CheckApply(req)
-	if err != nil || rel.App.Revision != "2" || !rel.App.Database.Wire {
+// TestCheckApply checks a valid request renders for the deployer's environment.
+func TestCheckApply(t *testing.T) {
+	req := &deployerv1.ApplyRequest{App: &deployerv1.AppRef{User: "mohedine", App: "demo"}, SpecJson: demoSpec(t), Revision: "2"}
+	rel, err := CheckApply(req, "dev")
+	if err != nil || rel.App.Revision != "2" || !rel.App.Database.Wire || rel.App.Environment != "dev" {
 		t.Fatalf("release %+v, err %v", rel, err)
 	}
 }
@@ -75,7 +68,7 @@ func TestApplyRefusals(t *testing.T) {
 	}
 	for name, c := range cases {
 		t.Run(name, func(t *testing.T) {
-			_, err := New().Apply(context.Background(), c.req)
+			_, err := New(DefaultConfig, nil).Apply(context.Background(), c.req)
 			if got := fields(t, err); !got[c.field] {
 				t.Fatalf("no violation on %q: %v", c.field, got)
 			}
@@ -91,7 +84,7 @@ func TestSecretValuesNeverInErrors(t *testing.T) {
 	for i := range big {
 		big[i] = 'x'
 	}
-	_, err := New().Apply(context.Background(), &deployerv1.ApplyRequest{
+	_, err := New(DefaultConfig, nil).Apply(context.Background(), &deployerv1.ApplyRequest{
 		App: &deployerv1.AppRef{User: "mohedine", App: "shop"}, SpecJson: spec, Revision: "1",
 		Secrets: map[string]string{"OTHER": value, "STRIPE_KEY": string(big)},
 	})
@@ -112,12 +105,12 @@ func TestSecretValuesNeverInErrors(t *testing.T) {
 
 // TestDeleteAndWatchValidateRef checks the two spec-less methods.
 func TestDeleteAndWatchValidateRef(t *testing.T) {
-	s := New()
+	s := New(DefaultConfig, nil)
 	if _, err := s.Delete(context.Background(), &deployerv1.DeleteRequest{App: &deployerv1.AppRef{User: "mohedine", App: "grafana"}}); !fields(t, err)["app.app"] {
 		t.Fatal("reserved app accepted")
 	}
-	if _, err := s.Delete(context.Background(), &deployerv1.DeleteRequest{App: &deployerv1.AppRef{User: "mohedine", App: "demo"}}); status.Code(err) != codes.Unimplemented {
-		t.Fatalf("want Unimplemented, got %v", err)
+	if _, err := s.Delete(context.Background(), &deployerv1.DeleteRequest{App: &deployerv1.AppRef{User: "mohedine", App: "demo"}}); status.Code(err) != codes.FailedPrecondition {
+		t.Fatalf("without Kubernetes: want FailedPrecondition, got %v", err)
 	}
 	if err := s.WatchStatus(&deployerv1.WatchStatusRequest{App: &deployerv1.AppRef{User: "Mo", App: "demo"}}, nil); !fields(t, err)["app.user"] {
 		t.Fatal("bad user accepted")

@@ -25,6 +25,8 @@ spec:
       namespace: monitoring-node
     - server: https://kubernetes.default.svc
       namespace: kube-system   # Service + ServiceMonitor for CoreDNS metrics
+    - server: https://kubernetes.default.svc
+      namespace: argocd        # the deployer's Role and RoleBinding (M7 PR 4a, deployer-access)
   clusterResourceWhitelist:
     # Operators install CRDs, ClusterRoles and webhooks. Only admin-owned platform apps live here.
     - group: "*"
@@ -194,6 +196,27 @@ spec:
   destination:
     server: https://kubernetes.default.svc
     namespace: kube-system      # unused: the policies are cluster-wide; any allowed namespace works
+  syncPolicy:
+    automated:
+      prune: true
+      selfHeal: true
+---
+# What the deployer may do (M7 PR 4a): a Role on Applications in argocd and the admission policy
+# deployer-applications that keeps it to tenant Applications. See deploy/platform/deployer-access/README.md.
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: deployer-access
+  namespace: argocd
+spec:
+  project: platform
+  source:
+    repoURL: https://github.com/moheddine-belhaj/myCloud.git
+    targetRevision: main
+    path: deploy/platform/deployer-access
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: argocd
   syncPolicy:
     automated:
       prune: true

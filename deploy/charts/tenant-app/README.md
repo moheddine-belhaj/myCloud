@@ -25,7 +25,7 @@ flowchart LR
 |---|---|
 | Deployment `web` | One pod, `Recreate` (the quota has room for one at a time). The init container `build` clones the repo (only `source.path` with a sparse checkout), runs `npm ci` (or `npm install` without a lockfile) and the optional `build.script`. The container `web` runs `npm run <start.script>` from the same folder, with `PORT` set. |
 | Service `web` | ClusterIP, port 80 → the app's port |
-| Ingress `web` | `<app>-<user>.mohedine.dev`, Traefik, the tenant's rate-limit Middleware from `tenant-base`; only with `public: true` |
+| Ingress `web` | `<app>-<user>.mohedine.dev` (with `environment: dev`/`qa`: `<app>-<user>-<env>.mohedine.dev`, still one level deep for the `*.mohedine.dev` certificate), Traefik, the tenant's rate-limit Middleware from `tenant-base`; only with `public: true` |
 | CNPG Cluster `db` | Only with `database.enabled`: one Postgres instance, 1 GiB `local-path`, 128 Mi request / 256 Mi limit, no superuser, database and owner `app`. CNPG creates the Services `db-rw` / `db-ro` and the Secret `db-app` |
 | NetworkPolicies `wire-web-db-egress` / `-ingress` | Only with `database.wire`: web may connect to the database pods on 5432, the database accepts 5432 only from web |
 | env `DATABASE_URL` in `web` | Only with `database.wire`: key `uri` of the Secret `db-app` (`postgresql://app:…@db-rw.<ns>:5432/app`) |
@@ -38,6 +38,7 @@ The build runs every time the pod starts, so a new commit on the branch goes liv
 | Value | Rule (values.schema.json) |
 |---|---|
 | `user`, `app` | Same as `tenant-base`: `[a-z][a-z0-9]{2,19}`, reserved names refused |
+| `environment` | `""` (prod), `dev` or `qa`, the deployer's own (chart 0.3.0, M7 PR 4a): namespace `t-<env>-<user>-<app>`, host `<app>-<user>-<env>` |
 | `runtime` | `"22"` or `"24"`. The chart maps it to an exact release (`node:24.24.0-bookworm` to build, `-bookworm-slim` to run); values can't choose an image, and the admission policy would refuse any other anyway |
 | `source.repo` | `https://` on github.com, gitlab.com or codeberg.org, public |
 | `source.ref` | Branch or tag; no `..`, can't start with `-` (no git option injection) |

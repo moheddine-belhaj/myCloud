@@ -1,0 +1,90 @@
+# The deployer may only write tenant Applications, exactly the shape internal/deployer builds.
+# RBAC alone would let it create any Application, and an Application can deploy anything its
+# project allows; this policy holds even if the deployer has a bug or its token leaks.
+# Every rule and why: README.md.
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingAdmissionPolicy
+metadata:
+  name: deployer-applications
+spec:
+  failurePolicy: Fail
+  matchConstraints:
+    resourceRules:
+      - apiGroups: ["argoproj.io"]
+        apiVersions: ["*"]
+        operations: ["CREATE", "UPDATE", "DELETE"]
+        resources: ["applications"]
+  matchConditions:
+    # Only requests of a MyCloud deployer; Argo CD and admins are not affected.
+    - name: deployer-only
+      expression: >-
+        request.userInfo.username.matches('^system:serviceaccount:mycloud-(dev|qa|prod):deployer$')
+  variables:
+    - name: deleting
+      expression: request.operation == 'DELETE'
+    - name: managed
+      expression: >-
+        object != null && has(object.metadata.labels) && 'mycloud.dev/managed-by' in object.metadata.labels
+        && object.metadata.labels['mycloud.dev/managed-by'] == 'deployer'
+    - name: wasManaged
+      expression: >-
+        oldObject == null || (has(oldObject.metadata.labels) && 'mycloud.dev/managed-by' in oldObject.metadata.labels
+        && oldObject.metadata.labels['mycloud.dev/managed-by'] == 'deployer')
+    - name: kind
+      expression: >-
+        variables.deleting ? '' :
+        object.metadata.name.startsWith('base-') ? 'base' :
+        object.metadata.name.startsWith('app-') ? 'app' : ''
+  validations:
+    - expression: variables.wasManaged
+      message: the deployer may only change or delete Applications it created (label mycloud.dev/managed-by=deployer)
+      reason: Forbidden
+    - expression: variables.deleting || variables.managed
+      message: Applications written by the deployer must carry mycloud.dev/managed-by=deployer
+      reason: Forbidden
+    - expression: variables.deleting || variables.kind != ''
+      message: Application name must start with base- or app-
+      reason: Forbidden
+    - expression: >-
+        variables.deleting ||
+        (variables.kind == 'base' && object.spec.project == 'tenant-system' && has(object.spec.source)
+          && has(object.spec.source.path) && object.spec.source.path == 'deploy/charts/tenant-base'
+          && has(object.spec.source.helm) && has(object.spec.source.helm.releaseName) && object.spec.source.helm.releaseName == 'base') ||
+        (variables.kind == 'app' && object.spec.project == 'tenants' && has(object.spec.source)
+          && has(object.spec.source.path) && object.spec.source.path == 'deploy/charts/tenant-app'
+          && has(object.spec.source.helm) && has(object.spec.source.helm.releaseName) && object.spec.source.helm.releaseName == 'app')
+      message: base-* must be chart tenant-base in project tenant-system, app-* chart tenant-app in project tenants
+      reason: Forbidden
+    - expression: >-
+        variables.deleting ||
+        (has(object.spec.source) && !has(object.spec.sources)
+          && object.spec.source.repoURL == 'https://github.com/moheddine-belhaj/myCloud.git'
+          && has(object.spec.source.targetRevision)
+          && object.spec.source.targetRevision.matches('^(main|tenant-charts-v[0-9]+\\.[0-9]+\\.[0-9]+)$'))
+      message: "source must be this repo at main or a tenant-charts-vX.Y.Z tag, and a single source"
+      reason: Forbidden
+    - expression: >-
+        variables.deleting ||
+        (has(object.spec.source) && has(object.spec.source.helm)
+          && !has(object.spec.source.chart) && !has(object.spec.source.kustomize) && !has(object.spec.source.directory)
+          && !has(object.spec.source.plugin) && !has(object.spec.source.ref)
+          && !has(object.spec.source.helm.valueFiles) && !has(object.spec.source.helm.values)
+          && !has(object.spec.source.helm.parameters) && !has(object.spec.source.helm.fileParameters))
+      message: only helm.releaseName and helm.valuesObject may be set (values are checked by the chart's schema)
+      reason: Forbidden
+    - expression: >-
+        variables.deleting ||
+        (has(object.spec.destination.server) && object.spec.destination.server == 'https://kubernetes.default.svc'
+          && !has(object.spec.destination.name) && has(object.spec.destination.namespace)
+          && object.spec.destination.namespace == 't-' + object.metadata.name.substring(size(variables.kind) + 1))
+      messageExpression: >-
+        'destination must be this cluster, namespace t-' + object.metadata.name.substring(size(variables.kind) + 1)
+      reason: Forbidden
+---
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingAdmissionPolicyBinding
+metadata:
+  name: deployer-applications
+spec:
+  policyName: deployer-applications
+  validationActions: [Deny]

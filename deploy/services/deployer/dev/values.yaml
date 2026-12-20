@@ -5,3 +5,5 @@ image:
   tag: sha-832c7a8
 grpc:
   reflection: true # grpcurl can list the API in dev
+env:
+  TENANT_ENV: dev # tenants t-dev-<user>-<app>, hosts <app>-<user>-dev.mohedine.dev

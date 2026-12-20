@@ -4,6 +4,9 @@
 
 user: ""                   # owner, [a-z][a-z0-9]{2,19}: becomes part of the namespace and hostname
 app: ""                    # app name, same rule; namespace t-<user>-<app>, host <app>-<user>.mohedine.dev
+# Platform environment that owns the tenant (M7): "" = prod (t-<user>-<app>), dev or qa =
+# t-<env>-<user>-<app>, so the dev and qa deployers never touch a prod tenant. Set by the deployer.
+environment: ""
 
 # Pod Security Standard enforced on the namespace.
 podSecurity: restricted
