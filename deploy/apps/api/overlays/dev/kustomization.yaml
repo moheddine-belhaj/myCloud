@@ -11,7 +11,7 @@ labels:
 images:
 - name: mycloud-api
   newName: ghcr.io/moheddine-belhaj/mycloud-api
-  newTag: sha-5e1d4ba
+  newTag: sha-832c7a8
 patches:
 - patch: |-
     - op: replace
