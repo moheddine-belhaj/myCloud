@@ -27,6 +27,7 @@ import (
 	"github.com/moheddine-belhaj/mycloud/backend/internal/auth/password"
 	"github.com/moheddine-belhaj/mycloud/backend/internal/auth/store"
 	"github.com/moheddine-belhaj/mycloud/backend/internal/auth/token"
+	"github.com/moheddine-belhaj/mycloud/backend/internal/deployspec"
 )
 
 // Roles stored in users.role.
@@ -50,8 +51,13 @@ const maxUserAgent = 256
 
 // Errors returned to callers. The HTTP layer maps each to a status code.
 var (
-	ErrInvalidEmail  = errors.New("invalid email address")
-	ErrEmailTaken    = errors.New("email is already registered")
+	ErrInvalidEmail = errors.New("invalid email address")
+	ErrEmailTaken   = errors.New("email is already registered")
+	// ErrInvalidUsername wraps the reason from deployspec.CheckUser (format or reserved name).
+	ErrInvalidUsername = errors.New("invalid username")
+	ErrUsernameTaken   = errors.New("username is already taken")
+	// ErrUsernameSet: set-username only fills in a missing username; tenants are named after it.
+	ErrUsernameSet   = errors.New("the account already has a username")
 	ErrInvalidInvite = errors.New("invite code is invalid, used or expired")
 	ErrInvalidTTL    = fmt.Errorf("invite lifetime must be between 1h and %s", MaxInviteTTL)
 	// ErrInvalidCredentials covers both "unknown email" and "wrong password",
@@ -67,8 +73,10 @@ var (
 
 // User is the public view of an account. It never carries the password hash.
 type User struct {
-	ID        uuid.UUID `json:"id"`
-	Email     string    `json:"email"`
+	ID    uuid.UUID `json:"id"`
+	Email string    `json:"email"`
+	// Username is empty for accounts from before M7 until an admin sets it.
+	Username  string    `json:"username,omitempty"`
 	Role      string    `json:"role"`
 	CreatedAt time.Time `json:"createdAt"`
 	// TOTPEnabled is set by UserBySession (so /me shows it); false elsewhere.
@@ -147,8 +155,12 @@ func (s *Service) CreateInvite(ctx context.Context, createdBy *uuid.UUID, ttl ti
 // Register creates a user account with an invite code. The invite is claimed
 // and the user inserted in one transaction: either both happen or neither,
 // and two people can never use the same code.
-func (s *Service) Register(ctx context.Context, inviteCode, email, pw string) (User, error) {
+func (s *Service) Register(ctx context.Context, inviteCode, email, username, pw string) (User, error) {
 	email, err := NormalizeEmail(email)
+	if err != nil {
+		return User{}, err
+	}
+	username, err = NormalizeUsername(username)
 	if err != nil {
 		return User{}, err
 	}
@@ -178,7 +190,7 @@ func (s *Service) Register(ctx context.Context, inviteCode, email, pw string) (U
 		if err != nil {
 			return fmt.Errorf("claim invite: %w", err)
 		}
-		u, err = s.createUser(ctx, q, email, hash, RoleUser)
+		u, err = s.createUser(ctx, q, email, username, hash, RoleUser)
 		if err != nil {
 			return err // rolls back the claim: the invite stays usable
 		}
@@ -196,8 +208,12 @@ func (s *Service) Register(ctx context.Context, inviteCode, email, pw string) (U
 
 // CreateAdmin creates an admin account without an invite. Only the CLI calls
 // it (kubectl exec), so it is not reachable over HTTP.
-func (s *Service) CreateAdmin(ctx context.Context, email, pw string) (User, error) {
+func (s *Service) CreateAdmin(ctx context.Context, email, username, pw string) (User, error) {
 	email, err := NormalizeEmail(email)
+	if err != nil {
+		return User{}, err
+	}
+	username, err = NormalizeUsername(username)
 	if err != nil {
 		return User{}, err
 	}
@@ -208,7 +224,7 @@ func (s *Service) CreateAdmin(ctx context.Context, email, pw string) (User, erro
 		}
 		return User{}, fmt.Errorf("hash password: %w", err)
 	}
-	u, err := s.createUser(ctx, s.q, email, hash, RoleAdmin)
+	u, err := s.createUser(ctx, s.q, email, username, hash, RoleAdmin)
 	if err != nil {
 		return User{}, err
 	}
@@ -216,16 +232,74 @@ func (s *Service) CreateAdmin(ctx context.Context, email, pw string) (User, erro
 	return u, nil
 }
 
-func (s *Service) createUser(ctx context.Context, q *store.Queries, email, hash, role string) (User, error) {
-	row, err := q.CreateUser(ctx, store.CreateUserParams{Email: email, PasswordHash: hash, Role: role})
+func (s *Service) createUser(ctx context.Context, q *store.Queries, email, username, hash, role string) (User, error) {
+	row, err := q.CreateUser(ctx, store.CreateUserParams{Email: email, Username: &username, PasswordHash: hash, Role: role})
 	if err != nil {
 		var pgErr *pgconn.PgError
-		if errors.As(err, &pgErr) && pgErr.Code == "23505" && pgErr.ConstraintName == "users_email_key" {
-			return User{}, ErrEmailTaken
+		if errors.As(err, &pgErr) && pgErr.Code == "23505" {
+			switch pgErr.ConstraintName {
+			case "users_email_key":
+				return User{}, ErrEmailTaken
+			case "users_username_key":
+				return User{}, ErrUsernameTaken
+			}
 		}
 		return User{}, fmt.Errorf("create user: %w", err)
 	}
-	return User{ID: row.ID, Email: row.Email, Role: row.Role, CreatedAt: row.CreatedAt.Time}, nil
+	return User{ID: row.ID, Email: row.Email, Username: deref(row.Username), Role: row.Role, CreatedAt: row.CreatedAt.Time}, nil
+}
+
+// SetUsername gives an account from before M7 its username. Only the CLI calls it; a username
+// that is already set never changes, because the user's tenants are named after it.
+func (s *Service) SetUsername(ctx context.Context, email, username string) (User, error) {
+	email, err := NormalizeEmail(email)
+	if err != nil {
+		return User{}, err
+	}
+	username, err = NormalizeUsername(username)
+	if err != nil {
+		return User{}, err
+	}
+	row, err := s.q.SetUsername(ctx, store.SetUsernameParams{Email: email, Username: &username})
+	if errors.Is(err, pgx.ErrNoRows) {
+		if _, err := s.q.GetUserByEmail(ctx, email); errors.Is(err, pgx.ErrNoRows) {
+			return User{}, ErrUserNotFound
+		} else if err != nil {
+			return User{}, fmt.Errorf("get user: %w", err)
+		}
+		return User{}, ErrUsernameSet
+	}
+	if err != nil {
+		var pgErr *pgconn.PgError
+		if errors.As(err, &pgErr) && pgErr.Code == "23505" && pgErr.ConstraintName == "users_username_key" {
+			return User{}, ErrUsernameTaken
+		}
+		return User{}, fmt.Errorf("set username: %w", err)
+	}
+	slog.InfoContext(ctx, "username set (cli)", "user_id", row.ID, "username", username)
+	return User{ID: row.ID, Email: row.Email, Username: deref(row.Username), Role: row.Role, CreatedAt: row.CreatedAt.Time}, nil
+}
+
+// NormalizeUsername trims and lowercases a username, then applies the tenant owner rule
+// (deployspec.CheckUser): 3-20 of a-z0-9, starting with a letter, not reserved.
+func NormalizeUsername(username string) (string, error) {
+	username = strings.ToLower(strings.TrimSpace(username))
+	if err := deployspec.CheckUser(username); err != nil {
+		var errs deployspec.Errors
+		if errors.As(err, &errs) && len(errs) > 0 {
+			return "", fmt.Errorf("%w: %s", ErrInvalidUsername, errs[0].Message)
+		}
+		return "", fmt.Errorf("%w: %v", ErrInvalidUsername, err)
+	}
+	return username, nil
+}
+
+// deref returns the string behind a nullable column, or "".
+func deref(s *string) string {
+	if s == nil {
+		return ""
+	}
+	return *s
 }
 
 // Login checks email and password and starts a new session. Every failure
@@ -272,7 +346,7 @@ func (s *Service) Login(ctx context.Context, email, pw, userAgent string) (Sessi
 		return Session{}, &MFARequiredError{Challenge: ch}
 	}
 
-	sess, err := s.newSession(ctx, s.q, User{ID: row.ID, Email: row.Email, Role: row.Role, CreatedAt: row.CreatedAt.Time}, userAgent)
+	sess, err := s.newSession(ctx, s.q, User{ID: row.ID, Email: row.Email, Username: deref(row.Username), Role: row.Role, CreatedAt: row.CreatedAt.Time}, userAgent)
 	if err != nil {
 		return Session{}, err
 	}
@@ -323,7 +397,7 @@ func (s *Service) UserBySession(ctx context.Context, tok string) (User, error) {
 	if err != nil {
 		return User{}, fmt.Errorf("get session: %w", err)
 	}
-	return User{ID: row.ID, Email: row.Email, Role: row.Role, CreatedAt: row.CreatedAt.Time, TOTPEnabled: row.TotpEnabled}, nil
+	return User{ID: row.ID, Email: row.Email, Username: deref(row.Username), Role: row.Role, CreatedAt: row.CreatedAt.Time, TOTPEnabled: row.TotpEnabled}, nil
 }
 
 // Logout deletes the session behind tok. Unknown or empty tokens are not an

@@ -27,7 +27,7 @@ func post(mux http.Handler, path, contentType, body string) *httptest.ResponseRe
 }
 
 func registerBody(code, email, pw string) string {
-	b, _ := json.Marshal(registerRequest{InviteCode: code, Email: email, Password: pw})
+	b, _ := json.Marshal(registerRequest{InviteCode: code, Email: email, Username: testName(email), Password: pw})
 	return string(b)
 }
 

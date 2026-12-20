@@ -105,6 +105,14 @@ func (s *Spec) Validate() error {
 	return c.result()
 }
 
+// CheckUser checks a username alone: auth uses it at registration, so every account name
+// is a valid tenant owner (t-<user>-<app>, <app>-<user>.mohedine.dev).
+func CheckUser(user string) error {
+	c := &checker{}
+	checkName(c, "user", user, reservedUsers)
+	return c.result()
+}
+
 // CheckOwner checks an owner and app name without a spec, e.g. for a delete or a status watch.
 func CheckOwner(user, app string) error {
 	c := &checker{}

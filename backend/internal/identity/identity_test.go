@@ -66,3 +66,28 @@ func TestRequire(t *testing.T) {
 		t.Errorf("Content-Type = %q", ct)
 	}
 }
+
+// TestFromRequestName checks X-User-Name: optional, but a malformed one invalidates the identity.
+func TestFromRequestName(t *testing.T) {
+	for _, tc := range []struct {
+		name, header string
+		ok           bool
+	}{
+		{"no name (account from before M7)", "", true},
+		{"valid name", "mohedine", true},
+		{"uppercase", "Mohedine", false},
+		{"too short", "mo", false},
+		{"path chars", "mo/../x", false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			r := request(testID, RoleUser)
+			if tc.header != "" {
+				r.Header.Set(HeaderUserName, tc.header)
+			}
+			got, ok := FromRequest(r)
+			if ok != tc.ok || (ok && got.Name != tc.header) {
+				t.Fatalf("got %+v, ok %v; want ok %v", got, ok, tc.ok)
+			}
+		})
+	}
+}

@@ -23,7 +23,7 @@ import (
 // runCLI connects to the database named by DATABASE_URL (already set inside
 // the pod), makes sure the schema is current, and runs one admin command.
 //
-//	kubectl -n mycloud-dev exec -i deploy/auth -- /app create-admin --email me@example.com < pw.txt
+//	kubectl -n mycloud-dev exec -i deploy/auth -- /app create-admin --email me@example.com --username mohedine < pw.txt
 //	kubectl -n mycloud-dev exec deploy/auth -- /app create-invite --ttl 72h
 func runCLI(cmd string, args []string, stdin io.Reader, stdout, stderr io.Writer) error {
 	cfg, err := config.Load()
@@ -50,6 +50,8 @@ func runCLI(cmd string, args []string, stdin io.Reader, stdout, stderr io.Writer
 	switch cmd {
 	case "create-admin":
 		return createAdmin(ctx, svc, args, stdin, stdout, stderr)
+	case "set-username":
+		return setUsername(ctx, svc, args, stdout, stderr)
 	case "create-invite":
 		return createInvite(ctx, svc, args, stdout, stderr)
 	case "reset-2fa":
@@ -66,11 +68,12 @@ func createAdmin(ctx context.Context, svc *auth.Service, args []string, stdin io
 	fs := flag.NewFlagSet("create-admin", flag.ContinueOnError)
 	fs.SetOutput(stderr)
 	email := fs.String("email", "", "email address of the new admin (required)")
+	username := fs.String("username", "", "username, the owner part of tenant names (required)")
 	if err := fs.Parse(args); err != nil {
 		return err
 	}
-	if *email == "" || fs.NArg() > 0 {
-		return errors.New("usage: create-admin --email EMAIL (password on stdin)")
+	if *email == "" || *username == "" || fs.NArg() > 0 {
+		return errors.New("usage: create-admin --email EMAIL --username NAME (password on stdin)")
 	}
 
 	line, err := bufio.NewReader(stdin).ReadString('\n')
@@ -82,11 +85,34 @@ func createAdmin(ctx context.Context, svc *auth.Service, args []string, stdin io
 		return errors.New("no password on stdin: pipe it in, e.g. printf '%s' \"$PW\" | ... create-admin --email EMAIL")
 	}
 
-	u, err := svc.CreateAdmin(ctx, *email, pw)
+	u, err := svc.CreateAdmin(ctx, *email, *username, pw)
 	if err != nil {
 		return err
 	}
-	fmt.Fprintf(stdout, "created admin %s (id %s)\n", u.Email, u.ID)
+	fmt.Fprintf(stdout, "created admin %s, username %s (id %s)\n", u.Email, u.Username, u.ID)
+	return nil
+}
+
+// setUsername gives an account from before M7 its username (M7). It refuses to change a
+// username that is set, because the user's tenants are named after it:
+//
+//	kubectl -n mycloud-dev exec deploy/auth -- /app set-username --email me@example.com --username mohedine
+func setUsername(ctx context.Context, svc *auth.Service, args []string, stdout, stderr io.Writer) error {
+	fs := flag.NewFlagSet("set-username", flag.ContinueOnError)
+	fs.SetOutput(stderr)
+	email := fs.String("email", "", "email address of the account (required)")
+	username := fs.String("username", "", "username to set (required)")
+	if err := fs.Parse(args); err != nil {
+		return err
+	}
+	if *email == "" || *username == "" || fs.NArg() > 0 {
+		return errors.New("usage: set-username --email EMAIL --username NAME")
+	}
+	u, err := svc.SetUsername(ctx, *email, *username)
+	if err != nil {
+		return err
+	}
+	fmt.Fprintf(stdout, "username of %s is now %s (id %s)\n", u.Email, u.Username, u.ID)
 	return nil
 }
 

@@ -52,6 +52,7 @@ type User struct {
 	PasswordHash string
 	Role         string
 	CreatedAt    pgtype.Timestamptz
+	Username     *string
 }
 
 type UserTotp struct {

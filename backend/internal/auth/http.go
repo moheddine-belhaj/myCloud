@@ -61,12 +61,14 @@ func (h *Handler) Routes(mux *http.ServeMux) {
 type registerRequest struct {
 	InviteCode string `json:"inviteCode"`
 	Email      string `json:"email"`
+	Username   string `json:"username"`
 	Password   string `json:"password"`
 }
 
 type registerResponse struct {
-	ID    string `json:"id"`
-	Email string `json:"email"`
+	ID       string `json:"id"`
+	Email    string `json:"email"`
+	Username string `json:"username"`
 }
 
 func (h *Handler) register(w http.ResponseWriter, r *http.Request) {
@@ -74,12 +76,15 @@ func (h *Handler) register(w http.ResponseWriter, r *http.Request) {
 	if !decodeJSON(w, r, &req) {
 		return
 	}
-	u, err := h.svc.Register(r.Context(), req.InviteCode, req.Email, req.Password)
+	u, err := h.svc.Register(r.Context(), req.InviteCode, req.Email, req.Username, req.Password)
 	switch {
 	case err == nil:
-		writeJSON(w, http.StatusCreated, registerResponse{ID: u.ID.String(), Email: u.Email})
+		writeJSON(w, http.StatusCreated, registerResponse{ID: u.ID.String(), Email: u.Email, Username: u.Username})
 	case errors.Is(err, ErrInvalidEmail):
 		writeError(w, http.StatusBadRequest, "invalid_email", "Enter a valid email address.")
+	case errors.Is(err, ErrInvalidUsername):
+		writeError(w, http.StatusBadRequest, "invalid_username",
+			"Use 3 to 20 lowercase letters or digits, starting with a letter. Your apps are served at <app>-<username>.mohedine.dev.")
 	case errors.Is(err, password.ErrLength):
 		writeError(w, http.StatusBadRequest, "invalid_password",
 			fmt.Sprintf("Use a password of %d to %d characters.", password.MinLength, password.MaxLength))
@@ -87,6 +92,8 @@ func (h *Handler) register(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, "invalid_invite", "The invite code is invalid, already used or expired.")
 	case errors.Is(err, ErrEmailTaken):
 		writeError(w, http.StatusConflict, "email_taken", "An account with this email already exists.")
+	case errors.Is(err, ErrUsernameTaken):
+		writeError(w, http.StatusConflict, "username_taken", "This username is taken.")
 	default:
 		internalError(w, r, err)
 	}

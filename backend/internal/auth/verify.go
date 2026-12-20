@@ -11,13 +11,15 @@ import (
 const (
 	HeaderUserID   = identity.HeaderUserID
 	HeaderUserRole = identity.HeaderUserRole
+	HeaderUserName = identity.HeaderUserName
 )
 
 // Verify is the ForwardAuth endpoint (M4). Traefik calls it before every
 // request to a protected service, with the original request's headers
 // (cookies included) and X-Forwarded-Method/-Host describing that request.
 //
-//   - valid session: 200 with X-User-Id and X-User-Role, no body
+//   - valid session: 200 with X-User-Id, X-User-Role and, once the account has
+//     a username (M7), X-User-Name; no body
 //   - no or expired session: 401 {"error":"unauthenticated"}; Traefik returns
 //     this response to the client and the service never sees the request
 //   - cross-site POST/PUT/PATCH/DELETE: 403 {"error":"cross_origin"}, so
@@ -53,6 +55,9 @@ func (h *Handler) Verify(w http.ResponseWriter, r *http.Request) {
 	}
 	w.Header().Set(HeaderUserID, u.ID.String())
 	w.Header().Set(HeaderUserRole, role)
+	if u.Username != "" {
+		w.Header().Set(HeaderUserName, u.Username)
+	}
 	w.WriteHeader(http.StatusOK)
 }
 

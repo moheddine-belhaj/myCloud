@@ -126,3 +126,17 @@ func TestCheckOwner(t *testing.T) {
 		t.Fatalf("want 2 errors, got %v", errs)
 	}
 }
+
+// TestCheckUser checks the username rule auth applies at registration.
+func TestCheckUser(t *testing.T) {
+	for _, ok := range []string{"mohedine", "abc", "a1234567890123456789"} {
+		if err := CheckUser(ok); err != nil {
+			t.Errorf("%q: %v", ok, err)
+		}
+	}
+	for _, bad := range []string{"", "ab", "Mo", "1abc", "mo-hedine", "a12345678901234567890", "admin", "dev", "prod"} {
+		if CheckUser(bad) == nil {
+			t.Errorf("%q accepted", bad)
+		}
+	}
+}

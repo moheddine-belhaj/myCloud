@@ -92,7 +92,7 @@ func (q *Queries) DeleteUserSessions(ctx context.Context, userID uuid.UUID) (int
 }
 
 const getSessionUser = `-- name: GetSessionUser :one
-SELECT u.id, u.email, u.role, u.created_at, s.expires_at AS session_expires_at,
+SELECT u.id, u.email, u.username, u.role, u.created_at, s.expires_at AS session_expires_at,
        (t.enabled_at IS NOT NULL)::boolean AS totp_enabled
 FROM sessions s
 JOIN users u ON u.id = s.user_id
@@ -104,6 +104,7 @@ WHERE s.token_hash = $1
 type GetSessionUserRow struct {
 	ID               uuid.UUID
 	Email            string
+	Username         *string
 	Role             string
 	CreatedAt        pgtype.Timestamptz
 	SessionExpiresAt pgtype.Timestamptz
@@ -117,6 +118,7 @@ func (q *Queries) GetSessionUser(ctx context.Context, tokenHash []byte) (GetSess
 	err := row.Scan(
 		&i.ID,
 		&i.Email,
+		&i.Username,
 		&i.Role,
 		&i.CreatedAt,
 		&i.SessionExpiresAt,
