@@ -30,3 +30,32 @@ sql:
               import: time
               type: Time
               pointer: true
+  - engine: postgresql
+    schema: internal/deployapi/migrations   # deploy-api (M7)
+    queries: internal/deployapi/queries
+    gen:
+      go:
+        package: store
+        out: internal/deployapi/store
+        sql_package: pgx/v5
+        emit_empty_slices: true
+        emit_pointers_for_null_types: true
+        overrides:
+          - db_type: uuid
+            go_type: github.com/google/uuid.UUID
+          - db_type: uuid
+            nullable: true
+            go_type:
+              import: github.com/google/uuid
+              type: UUID
+              pointer: true
+          - db_type: pg_catalog.timestamptz
+            go_type: time.Time
+          - db_type: jsonb
+            go_type: encoding/json.RawMessage
+          - db_type: pg_catalog.timestamptz
+            nullable: true
+            go_type:
+              import: time
+              type: Time
+              pointer: true

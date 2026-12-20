@@ -1,0 +1,11 @@
+# deploy-api's database (M7): apps, revisions, audit events. Dev only for now.
+apiVersion: postgresql.cnpg.io/v1
+kind: Database
+metadata:
+  name: deploy
+spec:
+  cluster:
+    name: db
+  name: deploy
+  owner: deploy
+  # databaseReclaimPolicy defaults to "retain": deleting this object never drops the database

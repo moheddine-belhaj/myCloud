@@ -99,7 +99,7 @@ Fixes after the merge: `git apply` run from `backend/` had skipped every path ou
 repo root); `buf.gen.yaml` lost `clean: true`, which deleted `backend/gen/README.md`; the reflection test reads the
 status from `Recv` (a refused stream makes `Send` return `io.EOF`).
 
-## PR 3a: usernames in auth
+## PR 3a: usernames in auth ✅
 
 Tenant names need an owner name (`t-<user>-<app>`, `<app>-<user>.mohedine.dev`), but accounts only had an email
 and a UUID. The username belongs to identity, so auth owns it and hands it on like the user id.
@@ -132,3 +132,36 @@ sequenceDiagram
 Done when: existing accounts have a username (`set-username`), `whoami` shows `"name"`, a forged `X-User-Name`
 is ignored, and the Traefik warnings about ForwardAuth are gone. Steps:
 [Troubleshooting/auth_service.md](../Troubleshooting/auth_service.md#m7-pr-3a-usernames).
+
+## PR 3b: deploy-api
+
+```mermaid
+flowchart LR
+  C[curl / canvas] -->|/api/deployments| T[Traefik<br/>ratelimit · strip-identity · forwardauth]
+  T --> D[deploy-api]
+  D -->|own database| DB[(deploy:<br/>apps · revisions · audit_events)]
+  D ==>|gRPC Apply / Delete| P[deployer]
+```
+
+1. **`backend/internal/deployapi`**: `POST/GET/DELETE /api/deployments`, `_schema`, `_version`. A deploy validates
+   the spec (`deployspec.Parse`) and the secret names, then in one transaction under a per-owner lock checks the app
+   limit (`MAX_APPS_PER_USER`, 2) and stores the next revision, then calls the deployer (10 s, retries on
+   `Unavailable`) and records its answer. Users only see their own apps; secret values are never stored.
+2. **Its own database** `deploy` (goose migration + sqlc): `apps`, `revisions` (full spec, status, deployer
+   message), `audit_events` (also logged). A new app whose first deploy fails is removed again so it holds no slot.
+3. **Errors** with stable keys and field paths in the request body, the same for deploy-api's and the deployer's
+   checks: `422 invalid_spec`, `409 app_limit`/`username_required`, `501 not_implemented` (until PR 4),
+   `503 deployer_unavailable`.
+4. **`cmd/deploy-api`**, image `mycloud-deploy-api`, values in `deploy/services/deploy-api` (dev only); role,
+   database and ExternalSecret `deploy-db` in the dev postgres overlay; the db NetworkPolicy lets deploy-api in.
+5. **Tests**: the API against a real Postgres with a fake deployer (limit under concurrency, every deployer
+   outcome, ownership, delete and reuse of a name), and end to end against the **real** deployer over in-memory
+   gRPC (`501`).
+
+Found while testing: writing the audit event for a refused deploy used a second database connection while holding
+the owner lock; with 6 parallel requests and a pool of 5 that deadlocked. The audit write now happens after the
+transaction.
+
+Done when: `POST /api/deployments` with the demo spec through Traefik answers `501 not_implemented` (the chain up
+to the deployer works), a bad spec gives `422` with field paths, the audit table has the attempts and
+`mycloud_deploy_api_deployer_calls_total` counts them. Steps: [Troubleshooting/deploy-api.md](../Troubleshooting/deploy-api.md).
