@@ -15,7 +15,7 @@ import (
 
 const usage = `usage:
   specctl validate FILE...                              check specs ("-" = stdin)
-  specctl render -user USER [-revision R] [-chart C] FILE   print chart values as JSON (C: app, base, all)
+  specctl render -user USER [-env E] [-revision R] [-chart C] FILE   print chart values as JSON (C: app, base, all)
   specctl schema                                         print the spec's JSON Schema`
 
 func main() {
@@ -69,6 +69,7 @@ func render(args []string, stdin io.Reader, stdout io.Writer) error {
 	fs := flag.NewFlagSet("render", flag.ContinueOnError)
 	user := fs.String("user", "", "owner of the app (from the session in deploy-api)")
 	revision := fs.String("revision", "1", "rollout revision")
+	env := fs.String("env", "", `platform environment: "" (prod), dev or qa`)
 	chart := fs.String("chart", "all", "app, base or all")
 	if err := fs.Parse(args); err != nil {
 		return err
@@ -80,7 +81,7 @@ func render(args []string, stdin io.Reader, stdout io.Writer) error {
 	if err != nil {
 		return err
 	}
-	rel, err := deployspec.Render(spec, *user, *revision)
+	rel, err := deployspec.Render(spec, *user, *env, *revision)
 	if err != nil {
 		return err
 	}

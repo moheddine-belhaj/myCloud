@@ -5,7 +5,7 @@ image:
 imagePullSecrets:
   - name: ghcr-pull
 
-# DeployerService on :9000. Only deploy-api's pods may call it (deploy-api arrives in M7 PR 3).
+# DeployerService on :9000. Only deploy-api's pods may call it.
 grpc:
   enabled: true
   clients: [deploy-api]
@@ -14,9 +14,19 @@ grpc:
 metrics:
   enabled: true
 
-# Own ServiceAccount, still without a token and without any Role: rights come in M7 PR 4.
+# Own ServiceAccount with a token (M7 PR 4a): the deployer writes Argo CD Applications.
+# Its only rights are in deploy/platform/deployer-access: a Role on Applications in argocd, and
+# an admission policy that limits it to tenant Applications. No other MyCloud service has a token.
 serviceAccount:
   create: true
+  automountToken: true
+
+# Where tenants go. TENANT_ENV ("" = prod, dev, qa) is set per environment; the charts come from
+# this repo at TENANT_CHART_REVISION (main until M7 PR 4b pins a release tag).
+env:
+  ARGOCD_NAMESPACE: argocd
+  TENANT_REPO_URL: https://github.com/moheddine-belhaj/myCloud.git
+  TENANT_CHART_REVISION: main
 
 networkPolicy:
   enabled: true

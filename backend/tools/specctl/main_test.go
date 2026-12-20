@@ -53,3 +53,17 @@ func TestSchema(t *testing.T) {
 		t.Fatalf("err=%v", err)
 	}
 }
+
+// TestRenderEnv puts -env into both charts' values and refuses an unknown environment.
+func TestRenderEnv(t *testing.T) {
+	var out bytes.Buffer
+	if err := run([]string{"render", "-user", "mohedine", "-env", "dev", "-chart", "base", examples + "valid/demo.json"}, nil, &out); err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(out.String(), `"environment": "dev"`) {
+		t.Fatalf("values: %s", out.String())
+	}
+	if err := run([]string{"render", "-user", "mohedine", "-env", "prod", examples + "valid/demo.json"}, nil, &out); err == nil {
+		t.Fatal("rendered with -env prod")
+	}
+}

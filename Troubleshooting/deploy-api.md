@@ -51,12 +51,12 @@ SPEC=$(cat backend/internal/deployspec/testdata/valid/demo.json)
 | No session | `curl -s -H "$H" localhost:8000/api/deployments` | `401` from auth |
 | List | `curl -s -H "$H" -H "$C" localhost:8000/api/deployments` | `{"apps":[]}` |
 | Bad spec | `curl -s -H "$H" -H "$C" -H "$J" -d '{"spec":{"version":1,"name":"demo","services":[]}}' localhost:8000/api/deployments` | `422 invalid_spec`, `fields` with `spec.services` |
-| Deploy (until PR 4) | `curl -s -H "$H" -H "$C" -H "$J" -d "{\"spec\":$SPEC}" localhost:8000/api/deployments` | `501 not_implemented`: deploy-api → deployer over gRPC worked, the deployer validated and said "not yet" |
-| Nothing kept | List again | `{"apps":[]}`: a first deploy that didn't apply holds no slot |
+| Deploy | `curl -s -H "$H" -H "$C" -H "$J" -d "{\"spec\":$SPEC}" localhost:8000/api/deployments` | before PR 4a: `501 not_implemented`; from PR 4a: `202` with `"status":"applied"` and the dev URL (see `Troubleshooting/deployer.md` §4) |
+| Nothing kept / kept | List again | before PR 4a: `{"apps":[]}` (a first deploy that didn't apply holds no slot); from PR 4a: the app, `"status":"applied"`, its `url` |
 | Forged name | add `-H 'X-User-Name: someoneelse'` to List | same answer as without: strip-identity drops it |
 
-The `501` row is the important one: it proves the whole chain Traefik → ForwardAuth → deploy-api → gRPC →
-deployer. From M7 PR 4 the same call gives `202` and a running app.
+The deploy row is the important one: it proves the whole chain Traefik → ForwardAuth → deploy-api → gRPC →
+deployer. From M7 PR 4a the same call gives `202` and a running app.
 
 Database and metrics:
 
@@ -78,4 +78,4 @@ curl -s localhost:9091/metrics | grep mycloud_deploy_api_deployer_calls_total
 | `409 username_required` | The account has no username | `k -n mycloud-dev exec deploy/auth -- /app set-username --email … --username …` |
 | `503 deployer_unavailable` | Deployer down, or its NetworkPolicy doesn't let deploy-api in | `k -n mycloud-dev get pods -l app.kubernetes.io/name=deployer`; the deployer's NetworkPolicy must list `deploy-api` (`grpc.clients`) |
 | `404` on every route | Ingress missing or another router wins | `k -n mycloud-dev get ingress deploy-api`; Traefik picks the longest path, `/api/deployments` beats api's `/api` |
-| `409 app_limit` while testing | Two live apps already | `DELETE /api/deployments/<name>` (from PR 4), or for test data in dev: `UPDATE apps SET deleted_at = now() WHERE …` |
+| `409 app_limit` while testing | Two live apps already | `DELETE /api/deployments/<name>` (from PR 4a), or for test data in dev: `UPDATE apps SET deleted_at = now() WHERE …` |

@@ -9,7 +9,8 @@ Private code, split by responsibility. Go forbids importing `internal/` from out
 - `auth/` – auth service: HTTP handlers, business logic (register, login, sessions, invites, TOTP 2FA with recovery codes and a two-step login), plus migrations, SQL queries, sqlc-generated `store/`, `password/` (argon2id), `token/`, `keyring/` (encrypts TOTP seeds) and `totp/` (RFC 6238 codes).
 - `grpcserver/` – the gRPC server every gRPC service uses: panic recovery, metrics, logging, limits, graceful stop (M7).
 - `deployapi/` – deploy-api (M7): REST handlers, apps/revisions/audit in its own database (`migrations/`, `queries/`, sqlc `store/`), the deployer gRPC client.
-- `deployer/` – the gRPC DeployerService: request validation now, deploying from M7 PR 4.
+- `deployer/` – the gRPC DeployerService: validates every request, then writes or deletes the tenant's two Argo CD Applications (M7 PR 4a).
+- `kube/` – minimal Kubernetes API client for the deployer: server-side apply and delete with the pod's ServiceAccount, no client-go.
 - `deployspec/` – deployment spec v1 (M7): strict parsing, defaults, validation and the mapping onto the tenant chart values.
 - `testdb/` – helper giving each test its own throwaway Postgres database.
 - `user/`, `space/`, `file/`, `storage/` – placeholders for upcoming phases (`.gitkeep`).

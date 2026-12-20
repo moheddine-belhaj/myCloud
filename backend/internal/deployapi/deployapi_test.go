@@ -40,7 +40,7 @@ func (f *fakeDeployer) Apply(_ context.Context, in *deployerv1.ApplyRequest, _ .
 	if f.err != nil {
 		return nil, f.err
 	}
-	return &deployerv1.ApplyResponse{Namespace: "t-" + in.App.User + "-" + in.App.App, Url: "https://" + in.App.App + "-" + in.App.User + ".mohedine.dev", Revision: in.Revision}, nil
+	return &deployerv1.ApplyResponse{Namespace: "t-" + in.App.User + "-" + in.App.App, Url: "https://" + in.App.App + "-" + in.App.User + "-dev.mohedine.dev", Revision: in.Revision}, nil
 }
 
 // Delete records the request.
@@ -131,7 +131,7 @@ func TestDeployAndRedeploy(t *testing.T) {
 		t.Fatalf("deploy = %d %s", rec.Code, rec.Body)
 	}
 	d := decode[Deployment](t, rec)
-	if d.App != "shop" || d.Revision != 1 || d.Status != StatusApplied || d.URL != "https://shop-mohedine.mohedine.dev" {
+	if d.App != "shop" || d.Revision != 1 || d.Status != StatusApplied || d.URL != "https://shop-mohedine-dev.mohedine.dev" {
 		t.Fatalf("got %+v", d)
 	}
 	if got := fd.applies[0]; got.App.User != "mohedine" || got.Revision != "1" || got.Secrets["STRIPE_KEY"] != "sk_test_secret_value" {
@@ -148,8 +148,12 @@ func TestDeployAndRedeploy(t *testing.T) {
 		t.Fatalf("redeploy = %s", rec.Body)
 	}
 	got := decode[Deployment](t, call(h, mo, http.MethodGet, "/api/deployments/shop", ""))
-	if got.Revision != 2 || len(got.Revisions) != 2 || len(got.Spec) == 0 {
+	if got.Revision != 2 || len(got.Revisions) != 2 || len(got.Spec) == 0 || got.URL != d.URL {
 		t.Fatalf("get = %+v", got)
+	}
+	list := decode[struct{ Apps []Deployment }](t, call(h, mo, http.MethodGet, "/api/deployments", "")).Apps
+	if len(list) != 1 || list[0].URL != d.URL {
+		t.Fatalf("list = %+v (the URL must be the one the deployer answered, it knows its environment)", list)
 	}
 }
 

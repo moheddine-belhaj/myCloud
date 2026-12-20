@@ -1,0 +1,7 @@
+# What the deployer may do in the cluster (M7 PR 4a). Argo CD app deployer-access (platform).
+# See README.md.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources:
+  - rbac.yaml
+  - validatingadmissionpolicy.yaml

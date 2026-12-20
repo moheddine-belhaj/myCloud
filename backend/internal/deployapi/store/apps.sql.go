@@ -53,7 +53,7 @@ func (q *Queries) CreateApp(ctx context.Context, arg CreateAppParams) (App, erro
 const createRevision = `-- name: CreateRevision :one
 INSERT INTO revisions (app_id, revision, spec, created_by)
 VALUES ($1, $2, $3, $4)
-RETURNING app_id, revision, spec, created_by, created_at, status, status_message
+RETURNING app_id, revision, spec, created_by, created_at, status, status_message, url
 `
 
 type CreateRevisionParams struct {
@@ -79,6 +79,7 @@ func (q *Queries) CreateRevision(ctx context.Context, arg CreateRevisionParams) 
 		&i.CreatedAt,
 		&i.Status,
 		&i.StatusMessage,
+		&i.Url,
 	)
 	return i, err
 }
@@ -119,7 +120,7 @@ func (q *Queries) GetLiveApp(ctx context.Context, arg GetLiveAppParams) (App, er
 }
 
 const getRevision = `-- name: GetRevision :one
-SELECT app_id, revision, spec, created_by, created_at, status, status_message
+SELECT app_id, revision, spec, created_by, created_at, status, status_message, url
 FROM revisions WHERE app_id = $1 AND revision = $2
 `
 
@@ -139,6 +140,7 @@ func (q *Queries) GetRevision(ctx context.Context, arg GetRevisionParams) (Revis
 		&i.CreatedAt,
 		&i.Status,
 		&i.StatusMessage,
+		&i.Url,
 	)
 	return i, err
 }
@@ -173,10 +175,10 @@ func (q *Queries) InsertAuditEvent(ctx context.Context, arg InsertAuditEventPara
 
 const listLiveApps = `-- name: ListLiveApps :many
 SELECT a.name, a.owner_name, a.created_at, r.revision, r.status, r.status_message,
-       r.created_at AS updated_at, r.spec
+       r.created_at AS updated_at, r.url
 FROM apps a
 JOIN LATERAL (
-    SELECT revision, status, status_message, created_at, spec
+    SELECT revision, status, status_message, created_at, url
     FROM revisions WHERE app_id = a.id ORDER BY revision DESC LIMIT 1
 ) r ON true
 WHERE a.owner_id = $1 AND a.deleted_at IS NULL
@@ -191,7 +193,7 @@ type ListLiveAppsRow struct {
 	Status        string
 	StatusMessage string
 	UpdatedAt     pgtype.Timestamptz
-	Spec          json.RawMessage
+	Url           string
 }
 
 func (q *Queries) ListLiveApps(ctx context.Context, ownerID uuid.UUID) ([]ListLiveAppsRow, error) {
@@ -211,7 +213,7 @@ func (q *Queries) ListLiveApps(ctx context.Context, ownerID uuid.UUID) ([]ListLi
 			&i.Status,
 			&i.StatusMessage,
 			&i.UpdatedAt,
-			&i.Spec,
+			&i.Url,
 		); err != nil {
 			return nil, err
 		}
@@ -294,13 +296,14 @@ func (q *Queries) NextRevision(ctx context.Context, appID uuid.UUID) (int32, err
 }
 
 const setRevisionStatus = `-- name: SetRevisionStatus :exec
-UPDATE revisions SET status = $1, status_message = $2
-WHERE app_id = $3 AND revision = $4
+UPDATE revisions SET status = $1, status_message = $2, url = $3
+WHERE app_id = $4 AND revision = $5
 `
 
 type SetRevisionStatusParams struct {
 	Status        string
 	StatusMessage string
+	Url           string
 	AppID         uuid.UUID
 	Revision      int32
 }
@@ -309,6 +312,7 @@ func (q *Queries) SetRevisionStatus(ctx context.Context, arg SetRevisionStatusPa
 	_, err := q.db.Exec(ctx, setRevisionStatus,
 		arg.Status,
 		arg.StatusMessage,
+		arg.Url,
 		arg.AppID,
 		arg.Revision,
 	)

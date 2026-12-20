@@ -195,10 +195,10 @@ jobs:
             kubeconform -strict -summary -ignore-missing-schemas - <<<"$out"
             echo "::endgroup::"
           done
-          refuse deploy/charts/tenant-base user=admin user=dev app=grafana app=cloud user=Mo app=a \
+          refuse deploy/charts/tenant-base user=admin user=dev app=grafana app=cloud user=Mo app=a environment=prod \
             podSecurity=baseline 'network.allowedPorts={25}' 'network.blockedRanges={10.0.0.0/8}' \
             limits.maxMemoryRatio=10 'database.apiServer[0].cidr=0.0.0.0/0' database.operatorNamespace=default
-          refuse deploy/charts/tenant-app user=admin runtime=20 port=80 \
+          refuse deploy/charts/tenant-app user=admin environment=prod runtime=20 port=80 \
             source.repo=http://github.com/a/b source.repo=https://evil.example/a/b \
             source.path=../etc source.ref=--upload-pack=x 'build.script=build && curl x' \
             env.PORT=x env.NPM_CONFIG_REGISTRY=x domain=evil.com images.web=x \
@@ -208,17 +208,20 @@ jobs:
           go-version-file: backend/go.mod
           cache-dependency-path: backend/go.sum
       - name: Render the deployment spec examples through the tenant charts
-        # M7: every valid spec must render through both charts (helm runs their values.schema.json)
-        # and validate, and the demo spec must give exactly the manifests of app-mohedine-demo.
+        # M7: every valid spec must render through both charts in prod ("") and dev (helm runs their
+        # values.schema.json) and validate, and the demo spec must give exactly the manifests of
+        # app-mohedine-demo.
         run: |
           set -euo pipefail
           (cd backend && go build -o /tmp/specctl ./tools/specctl)
           for spec in backend/internal/deployspec/testdata/valid/*.json; do
             echo "::group::$spec"
-            for chart in base app; do
-              /tmp/specctl render -user mohedine -chart "$chart" "$spec" > /tmp/values.json
-              out=$(helm template t "deploy/charts/tenant-$chart" -f /tmp/values.json)
-              kubeconform -strict -summary -ignore-missing-schemas - <<<"$out"
+            for env in "" dev; do
+              for chart in base app; do
+                /tmp/specctl render -user mohedine -env "$env" -chart "$chart" "$spec" > /tmp/values.json
+                out=$(helm template t "deploy/charts/tenant-$chart" -f /tmp/values.json)
+                kubeconform -strict -summary -ignore-missing-schemas - <<<"$out"
+              done
             done
             echo "::endgroup::"
           done

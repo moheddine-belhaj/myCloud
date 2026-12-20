@@ -169,7 +169,7 @@ func (h *Handler) deployerFailed(w http.ResponseWriter, r *http.Request, e *Depl
 	slog.WarnContext(r.Context(), "deployer call failed", "code", e.Code.String(), "msg", e.Message)
 	switch e.Code {
 	case codes.Unimplemented:
-		writeError(w, http.StatusNotImplemented, "not_implemented", "Deploying is not available yet.")
+		writeError(w, http.StatusNotImplemented, "not_implemented", "Not available yet: apps with secrets can be deployed after M7 PR 4b.")
 	case codes.Unavailable, codes.DeadlineExceeded:
 		writeError(w, http.StatusServiceUnavailable, "deployer_unavailable", "The deployer is not reachable. Try again in a minute.")
 	default:

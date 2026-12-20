@@ -53,8 +53,8 @@ problem was found here or by the deployer.
 | 409 | `app_limit` | `MAX_APPS_PER_USER` live apps already; redeploying one of them is fine |
 | 413 / 415 | `body_too_large` / `unsupported_media_type` | over 128 KiB / not `application/json` |
 | 422 | `invalid_spec` | the spec or the secrets break a rule (`fields`) |
-| 501 | `not_implemented` | the deployer can't deploy yet (until M7 PR 4) |
-| 502 | `deployer_error` | the deployer refused for another reason (logged) |
+| 501 | `not_implemented` | the spec has secrets: the deployer stores them in Vault from M7 PR 4b |
+| 502 | `deployer_error` | the deployer refused for another reason (logged): e.g. `PermissionDenied` from RBAC or the admission policy, `FailedPrecondition` when it has no Kubernetes access |
 | 503 | `deployer_unavailable` | the deployer didn't answer in 10 s after retries |
 
 ## Data
@@ -62,12 +62,14 @@ problem was found here or by the deployer.
 | Table | Holds |
 |---|---|
 | `apps` | owner id and username, app name, `deleted_at` (a deleted app keeps its history; the name is free again) |
-| `revisions` | every deploy: number, full spec with defaults filled in, who, when, `status` (`pending`, `applied`, `rejected`, `failed`) and the deployer's message |
+| `revisions` | every deploy: number, full spec with defaults filled in, who, when, `status` (`pending`, `applied`, `rejected`, `failed`), the deployer's message and `url` (migration `00002`) |
 | `audit_events` | every deploy and delete with its outcome; also logged as `"msg":"audit"` (Loki) |
 
 Rules worth knowing:
 
-- **Secret values are never stored or logged**: they go to the deployer only, which writes them to Vault (PR 4).
+- **The URL comes from the deployer** and is stored on the revision: only the deployer knows its environment
+  (`<app>-<user>-dev.mohedine.dev` in dev, `<app>-<user>.mohedine.dev` in prod), so deploy-api never builds it.
+- **Secret values are never stored or logged**: they go to the deployer only, which writes them to Vault (PR 4b).
   The spec stores the secret **names**.
 - **The app limit can't be raced**: the check and the insert run in one transaction under a per-owner advisory
   lock, using only that transaction's connection (a second one could deadlock when all pooled connections wait for

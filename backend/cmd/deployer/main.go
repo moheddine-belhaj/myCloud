@@ -1,5 +1,6 @@
-// Command deployer runs the gRPC DeployerService (M7): the only MyCloud service that will create
-// tenant apps. It has no HTTP API and no Ingress; deploy-api is its only caller. See cmd/README.md.
+// Command deployer runs the gRPC DeployerService (M7): the only MyCloud service that creates
+// tenant apps, as Argo CD Applications. It has no HTTP API and no Ingress; deploy-api is its only
+// caller. See cmd/README.md.
 package main
 
 import (
@@ -21,8 +22,10 @@ import (
 
 	deployerv1 "github.com/moheddine-belhaj/mycloud/backend/gen/mycloud/deployer/v1"
 	"github.com/moheddine-belhaj/mycloud/backend/internal/deployer"
+	"github.com/moheddine-belhaj/mycloud/backend/internal/deployspec"
 	"github.com/moheddine-belhaj/mycloud/backend/internal/grpcserver"
 	"github.com/moheddine-belhaj/mycloud/backend/internal/httpserver"
+	"github.com/moheddine-belhaj/mycloud/backend/internal/kube"
 	"github.com/moheddine-belhaj/mycloud/backend/internal/metrics"
 )
 
@@ -36,6 +39,7 @@ type config struct {
 	grpcAddr    string
 	metricsAddr string
 	reflection  bool
+	tenants     deployer.Config
 }
 
 func main() {
@@ -48,9 +52,23 @@ func main() {
 	}
 }
 
-// loadConfig reads GRPC_ADDR, METRICS_ADDR and GRPC_REFLECTION, with defaults for local runs.
+// loadConfig reads GRPC_ADDR, METRICS_ADDR, GRPC_REFLECTION and the tenant settings TENANT_ENV,
+// ARGOCD_NAMESPACE, TENANT_REPO_URL and TENANT_CHART_REVISION, with defaults for local runs.
 func loadConfig(getenv func(string) string) (config, error) {
-	cfg := config{grpcAddr: getenv("GRPC_ADDR"), metricsAddr: getenv("METRICS_ADDR")}
+	cfg := config{grpcAddr: getenv("GRPC_ADDR"), metricsAddr: getenv("METRICS_ADDR"), tenants: deployer.DefaultConfig}
+	cfg.tenants.Env = getenv("TENANT_ENV")
+	if err := deployspec.CheckEnvironment(cfg.tenants.Env); err != nil {
+		return cfg, fmt.Errorf("TENANT_ENV: %w", err)
+	}
+	for name, field := range map[string]*string{
+		"ARGOCD_NAMESPACE":      &cfg.tenants.ArgoNamespace,
+		"TENANT_REPO_URL":       &cfg.tenants.RepoURL,
+		"TENANT_CHART_REVISION": &cfg.tenants.ChartRevision,
+	} {
+		if v := getenv(name); v != "" {
+			*field = v
+		}
+	}
 	if cfg.grpcAddr == "" {
 		cfg.grpcAddr = ":9000"
 	}
@@ -68,9 +86,9 @@ func loadConfig(getenv func(string) string) (config, error) {
 }
 
 // newServer builds the gRPC server with the DeployerService, health and, if enabled, reflection.
-func newServer(cfg config, reg *metrics.Registry) (*grpc.Server, *health.Server) {
+func newServer(cfg config, reg *metrics.Registry, k deployer.Kube) (*grpc.Server, *health.Server) {
 	srv := grpcserver.New(grpcserver.NewMetrics(reg.Registerer()), slog.Default())
-	deployerv1.RegisterDeployerServiceServer(srv, deployer.New())
+	deployerv1.RegisterDeployerServiceServer(srv, deployer.New(cfg.tenants, k))
 	hs := health.NewServer()
 	healthpb.RegisterHealthServer(srv, hs)
 	hs.SetServingStatus(deployerv1.DeployerService_ServiceDesc.ServiceName, healthpb.HealthCheckResponse_SERVING)
@@ -90,8 +108,12 @@ func run(ctx context.Context, getenv func(string) string) error {
 	if err != nil {
 		return err
 	}
+	k, err := kubeClient(getenv)
+	if err != nil {
+		return err
+	}
 	reg := metrics.New(version)
-	srv, hs := newServer(cfg, reg)
+	srv, hs := newServer(cfg, reg, k)
 	ctx, cancel := context.WithCancel(ctx)
 	defer cancel()
 	errc := make(chan error, 2)
@@ -101,9 +123,24 @@ func run(ctx context.Context, getenv func(string) string) error {
 	go func() {
 		errc <- httpserver.Run(ctx, reg.Server(cfg.metricsAddr), shutdownTimeout)
 	}()
-	slog.Info("listening", "grpc_addr", cfg.grpcAddr, "metrics_addr", cfg.metricsAddr, "reflection", cfg.reflection, "version", version)
+	slog.Info("listening", "grpc_addr", cfg.grpcAddr, "metrics_addr", cfg.metricsAddr, "reflection", cfg.reflection,
+		"tenant_env", cfg.tenants.Env, "argocd_namespace", cfg.tenants.ArgoNamespace, "chart_revision", cfg.tenants.ChartRevision, "version", version)
 	first := <-errc
 	cancel()
 	second := <-errc
 	return errors.Join(first, second)
+}
+
+// kubeClient uses the pod's ServiceAccount. Outside a pod (local runs) the deployer starts
+// without one and only validates; inside a pod a missing token or CA is a startup error.
+func kubeClient(getenv func(string) string) (deployer.Kube, error) {
+	if getenv("KUBERNETES_SERVICE_HOST") == "" {
+		slog.Warn("not in a pod: no Kubernetes access, Apply and Delete answer FailedPrecondition")
+		return nil, nil
+	}
+	c, err := kube.InCluster()
+	if err != nil {
+		return nil, fmt.Errorf("kubernetes client (is the ServiceAccount token mounted?): %w", err)
+	}
+	return c, nil
 }

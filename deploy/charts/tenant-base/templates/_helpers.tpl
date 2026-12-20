@@ -1,6 +1,11 @@
-{{/* Namespace of the tenant app: t-<user>-<app>. */}}
+{{/* Namespace of the tenant app: t-<user>-<app>, or t-<env>-<user>-<app> for a dev/qa tenant. */}}
 {{- define "tenant.namespace" -}}
-{{- printf "t-%s-%s" (required "user is required" .Values.user) (required "app is required" .Values.app) -}}
+{{- $base := printf "%s-%s" (required "user is required" .Values.user) (required "app is required" .Values.app) -}}
+{{- if .Values.environment -}}
+{{- printf "t-%s-%s" .Values.environment $base -}}
+{{- else -}}
+{{- printf "t-%s" $base -}}
+{{- end -}}
 {{- end -}}
 
 {{/* Labels on every object, and the tenant identity on the namespace. */}}

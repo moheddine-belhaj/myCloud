@@ -28,7 +28,8 @@ sequenceDiagram
 | 2 | `proto/` with buf, `deployer` gRPC skeleton (health, metrics, `Unimplemented`), NetworkPolicy, no rights yet |
 | 3a | Usernames in auth: `users.username`, registration and CLI, `X-User-Name` through ForwardAuth |
 | 3b | `deploy-api`: REST, own database, per-user limits, audit log, gRPC client |
-| 4 | Apply and Delete for real: Applications, env prefixes, pinned chart tags, secrets to Vault, minimal RBAC |
+| 4a | Apply and Delete for real: the two Applications, env prefixes, minimal RBAC, admission policy for the deployer |
+| 4b | Secrets to Vault, pinned chart tags, demo tenant moves to the deployer |
 | 5 | Live status: `WatchStatus` → SSE, metrics, alerts, Grafana row |
 | 6 | Cleanup: `/api/whoami` moves to deploy-api, the old `api` app is removed |
 
@@ -133,7 +134,7 @@ Done when: existing accounts have a username (`set-username`), `whoami` shows `"
 is ignored, and the Traefik warnings about ForwardAuth are gone. Steps:
 [Troubleshooting/auth_service.md](../Troubleshooting/auth_service.md#m7-pr-3a-usernames).
 
-## PR 3b: deploy-api
+## PR 3b: deploy-api ✅
 
 ```mermaid
 flowchart LR
@@ -165,3 +166,53 @@ transaction.
 Done when: `POST /api/deployments` with the demo spec through Traefik answers `501 not_implemented` (the chain up
 to the deployer works), a bad spec gives `422` with field paths, the audit table has the attempts and
 `mycloud_deploy_api_deployer_calls_total` counts them. Steps: [Troubleshooting/deploy-api.md](../Troubleshooting/deploy-api.md).
+
+## PR 4a: Apply and Delete for real
+
+```mermaid
+sequenceDiagram
+  participant D as deploy-api
+  participant P as deployer (SA mycloud-dev/deployer)
+  participant K as API server
+  participant A as Argo CD
+  D->>P: Apply(app, spec_json, revision)
+  P->>P: Parse + Render(spec, user, env=dev, revision)
+  P->>K: PATCH (server-side apply) base-dev-<user>-<app>
+  K->>K: RBAC Role mycloud-deployer, policy deployer-applications
+  P->>K: PATCH app-dev-<user>-<app>
+  P-->>D: namespace t-dev-<user>-<app>, url https://<app>-<user>-dev.mohedine.dev
+  A->>K: sync tenant-base (namespace, quota, policies), then tenant-app (retries until the namespace exists)
+```
+
+1. **Environments in the names**: charts `tenant-base` 0.2.0 and `tenant-app` 0.3.0 take `environment`
+   (`""`, `dev`, `qa`): namespace `t-<env>-<user>-<app>`, host `<app>-<user>-<env>.mohedine.dev`. Prod (`""`) is
+   unchanged, so the demo renders exactly as before. Go has the same rule (`deployspec.Namespace`, `Host`), a test
+   keeps the enum equal in Go and both schemas, CI renders every example in prod and dev and refuses
+   `environment=prod`. `specctl render -env`.
+2. **`internal/kube`**: server-side apply and delete over HTTPS with the pod's token (re-read on every request),
+   instead of client-go. Why: `backend/internal/kube/README.md`.
+3. **Deployer `Apply`/`Delete`**: base, then app, with the same fields as the hand-written demo plus the label
+   `mycloud.dev/managed-by: deployer`; delete in the reverse order; Kubernetes errors mapped to gRPC codes
+   (`PermissionDenied`, `Unavailable`, …). Config `TENANT_ENV`, `ARGOCD_NAMESPACE`, `TENANT_REPO_URL`,
+   `TENANT_CHART_REVISION`. A spec with secrets answers `Unimplemented` until 4b.
+4. **`deploy/platform/deployer-access`**: Role (`create`, `patch`, `delete` on Applications in `argocd`), RoleBinding
+   to the dev deployer, and the ValidatingAdmissionPolicy `deployer-applications`: the deployer may only write
+   Applications of the tenant shape (right project per chart, this repo at `main` or a release tag, one source,
+   values only inline, destination `t-` + its own name) and only change or delete those it labelled. Project
+   `platform` may now deploy to `argocd`. The deployer's ServiceAccount gets a token (`automountToken: true`).
+5. **deploy-api**: migration `00002_revision_url.sql`; the URL is what the deployer answered (only it knows the
+   environment), no longer rebuilt from the spec. `501` now only means "secrets: after 4b".
+6. **Tests**: the kube client against a fake API server (apply request, token rotation, errors); the deployer with
+   a recording fake (both Applications field by field, dev and prod names, order, errors, delete); deploy-api end to
+   end with the real deployer (`202` with the dev URL, both Applications written); the admission policy's 28 cases
+   evaluated with cel-go against the deployer's real output (not in CI; in the cluster: dry runs in
+   `Troubleshooting/deployer.md` §4).
+
+Why an admission policy on top of RBAC: RBAC can only say "Applications in argocd". An Application in project
+`platform` pointing at any folder would deploy anything anywhere, so a bug or a leaked token in the deployer
+would be cluster-admin with one step. The policy keeps the deployer to what `apps.go` builds. Rules and reasons:
+`deploy/platform/deployer-access/README.md`.
+
+Done when: `POST /api/deployments` with the demo spec gives `202` and `https://demo-mohedine-dev.mohedine.dev`
+serves the demo, the dry runs as the deployer are denied where they must be, and `DELETE` removes both
+Applications and the namespace. Steps: [Troubleshooting/deployer.md](../Troubleshooting/deployer.md#4-m7-pr-4a-deploying-for-real).

@@ -9,7 +9,7 @@ This package parses it, fills defaults, validates it, and maps it onto the value
 flowchart LR
   C[canvas / LLM / curl] -->|JSON| P[Parse<br/>strict decode · defaults · Validate]
   P --> S[Spec]
-  S --> R["Render(spec, user, revision)<br/>validates again"]
+  S --> R["Render(spec, user, env, revision)<br/>validates again"]
   R --> B[tenant-base values]
   R --> A[tenant-app values]
   R --> X[secret names → Vault, PR 4]
@@ -86,19 +86,31 @@ services[0].port: must be between 1024 and 65535; wires[0]: a wire goes from a "
 
 ## Mapping to the charts
 
-`Render(spec, user, revision)` takes the owner from the session (ForwardAuth), never from the spec, and the
-revision from deploy-api (bumped on every redeploy).
+`Render(spec, user, env, revision)` takes the owner from the session (ForwardAuth), never from the spec, the
+environment from the deployer (`""` in prod, `dev`, `qa`) and the revision from deploy-api (bumped on every
+redeploy).
+
+The environment decides the names, the same in Go (`Namespace`, `Host`) and in both charts' helpers:
+
+| env | namespace | host |
+|---|---|---|
+| `""` (prod) | `t-<user>-<app>` | `<app>-<user>.mohedine.dev` |
+| `dev`, `qa` | `t-<env>-<user>-<app>` | `<app>-<user>-<env>.mohedine.dev` |
+
+So the dev, qa and prod deployers can never write the same tenant, and the host stays one level under
+`mohedine.dev` (the Cloudflare certificate covers `*.mohedine.dev` only).
 
 | Spec | tenant-base | tenant-app |
 |---|---|---|
 | user (session) | `user` | `user` |
+| env (deployer) | `environment` | `environment` |
 | `name` | `app` | `app` |
 | node `runtime`, `repo`/`ref`/`path`, `build`, `start`, `port`, `env`, `public` | | `runtime`, `source.*`, `build.script`, `start.script`, `port`, `env`, `public` |
 | a `postgres` block | | `database.enabled: true`, `database.version` |
 | a wire | | `database.wire: true` |
 | revision (deploy-api) | | `revision` |
 | | | `domain: mohedine.dev` (fixed) |
-| node `secrets` | | not yet: `Release.Secrets`, used by the deployer in PR 4 |
+| node `secrets` | | not yet: `Release.Secrets`; the deployer refuses them (`Unimplemented`) until PR 4b |
 
 ## Three copies of the rules, one authority
 

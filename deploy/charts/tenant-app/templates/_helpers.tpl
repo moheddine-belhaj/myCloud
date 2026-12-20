@@ -1,11 +1,20 @@
-{{/* Namespace of the tenant app: t-<user>-<app> (created by chart tenant-base). */}}
+{{/* Namespace of the tenant app (created by chart tenant-base): t-<user>-<app>, or t-<env>-<user>-<app>. */}}
 {{- define "tenant-app.namespace" -}}
-{{- printf "t-%s-%s" (required "user is required" .Values.user) (required "app is required" .Values.app) -}}
+{{- $base := printf "%s-%s" (required "user is required" .Values.user) (required "app is required" .Values.app) -}}
+{{- if .Values.environment -}}
+{{- printf "t-%s-%s" .Values.environment $base -}}
+{{- else -}}
+{{- printf "t-%s" $base -}}
+{{- end -}}
 {{- end -}}
 
-{{/* Public host: <app>-<user>.<domain>, one level deep so Cloudflare's free certificate covers it. */}}
+{{/* Public host: <app>-<user>[-<env>].<domain>, one level deep so Cloudflare's free certificate covers it. */}}
 {{- define "tenant-app.host" -}}
+{{- if .Values.environment -}}
+{{- printf "%s-%s-%s.%s" .Values.app .Values.user .Values.environment .Values.domain -}}
+{{- else -}}
 {{- printf "%s-%s.%s" .Values.app .Values.user .Values.domain -}}
+{{- end -}}
 {{- end -}}
 
 {{/* Exact Node.js release per runtime. Images are fixed here, never taken from values. */}}

@@ -12,7 +12,7 @@ helm template base deploy/charts/tenant-base -f deploy/charts/tenant-base/ci/tes
 
 | Object | Name | What it enforces |
 |---|---|---|
-| Namespace | `t-<user>-<app>` | Pod Security `restricted` (enforce, warn, audit); label `mycloud.dev/tenant=true`, which turns on the admission policies in `deploy/platform/tenant-policies` |
+| Namespace | `t-<user>-<app>`, or `t-<env>-<user>-<app>` with `environment: dev`/`qa` | Pod Security `restricted` (enforce, warn, audit); label `mycloud.dev/tenant=true`, which turns on the admission policies in `deploy/platform/tenant-policies` |
 | ResourceQuota | `tenant` | Whole namespace: CPU and memory requests, memory limits, ephemeral storage, 1 volume of at most 2 GiB, pods, Services (no NodePort, no LoadBalancer), Ingresses, Secrets, ConfigMaps |
 | LimitRange | `tenant` | Defaults for containers that set nothing, a maximum per container (1 CPU, 512 Mi, 2 GiB ephemeral storage), and a memory limit at most 4× the request |
 | NetworkPolicy | `default-deny` | Every pod: nothing in, nothing out |
@@ -44,7 +44,9 @@ Wires (web → database, chart `tenant-app`) are the only other opening, and the
 - **Names checked twice.** `values.schema.json` repeats the provisioner's rules (M7): `[a-z][a-z0-9]{2,19}`,
   reserved users (`admin`, `dev`, `qa`, `prod`, …) and apps (`cloud`, `grafana`, `api`, …). The host is
   `<app>-<user>.mohedine.dev`, so a user `dev` with an app `cloud` would collide with `cloud-dev`; both lists
-  block that. `podSecurity` can only be `restricted`, `allowedPorts` only 80 and 443, `blockedRanges` can't
+  block that. `environment` is `""` (prod), `dev` or `qa` (chart 0.2.0, M7 PR 4a): the dev and qa deployers
+  prefix the namespace, so environments never share a tenant. Since names have no hyphens, `t-<user>-<app>` and
+  `t-<env>-<user>-<app>` can't collide either. `podSecurity` can only be `restricted`, `allowedPorts` only 80 and 443, `blockedRanges` can't
   shrink below six entries.
 
 CI renders the chart and also tries values that must fail (`user=admin`, `network.allowedPorts={25}`, …).

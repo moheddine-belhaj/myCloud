@@ -1,0 +1,27 @@
+# The deployer's only rights: write and delete Argo CD Applications in argocd. Server-side apply
+# is a PATCH (create when the object is new). No get/list/watch yet: WatchStatus (M7 PR 5) adds them.
+# The admission policy deployer-applications narrows this to tenant Applications.
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: mycloud-deployer
+  namespace: argocd
+rules:
+  - apiGroups: ["argoproj.io"]
+    resources: ["applications"]
+    verbs: ["create", "patch", "delete"]
+---
+# One binding per environment's deployer; only dev exists until M7 ends (qa/prod come with promote).
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: mycloud-deployer-dev
+  namespace: argocd
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: mycloud-deployer
+subjects:
+  - kind: ServiceAccount
+    name: deployer
+    namespace: mycloud-dev

@@ -10,7 +10,7 @@ import (
 
 // TestRenderDemo checks the demo spec gives the values of the hand-written demo tenant (M6).
 func TestRenderDemo(t *testing.T) {
-	r, err := Render(mustParse(t, "demo.json"), "mohedine", "2")
+	r, err := Render(mustParse(t, "demo.json"), "mohedine", "", "2")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -38,7 +38,7 @@ func TestRenderDemo(t *testing.T) {
 
 // TestRenderWithoutDatabase checks the database block is off and env renders as {} (never null).
 func TestRenderWithoutDatabase(t *testing.T) {
-	r, err := Render(mustParse(t, "minimal.json"), "mohedine", "1")
+	r, err := Render(mustParse(t, "minimal.json"), "mohedine", "", "1")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -53,7 +53,7 @@ func TestRenderWithoutDatabase(t *testing.T) {
 
 // TestRenderUnwired checks a database without a wire gets no wire.
 func TestRenderUnwired(t *testing.T) {
-	r, err := Render(mustParse(t, "unwired-db.json"), "mohedine", "1")
+	r, err := Render(mustParse(t, "unwired-db.json"), "mohedine", "", "1")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -64,7 +64,7 @@ func TestRenderUnwired(t *testing.T) {
 
 // TestRenderSecretsAreNamesOnly checks secret names pass through and never land in env.
 func TestRenderSecretsAreNamesOnly(t *testing.T) {
-	r, err := Render(mustParse(t, "shop.json"), "mohedine", "1")
+	r, err := Render(mustParse(t, "shop.json"), "mohedine", "", "1")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -88,7 +88,7 @@ func TestRenderRefusesOwnerAndRevision(t *testing.T) {
 	}
 	for name, in := range cases {
 		t.Run(name, func(t *testing.T) {
-			_, err := Render(s, in[0], in[1])
+			_, err := Render(s, in[0], "", in[1])
 			var errs Errors
 			if !errors.As(err, &errs) {
 				t.Fatalf("want Errors, got %v", err)
@@ -101,7 +101,7 @@ func TestRenderRefusesOwnerAndRevision(t *testing.T) {
 func TestRenderRevalidates(t *testing.T) {
 	s := mustParse(t, "minimal.json")
 	s.Node().Repo = "https://evil.example/a/b"
-	if _, err := Render(s, "mohedine", "1"); err == nil {
+	if _, err := Render(s, "mohedine", "", "1"); err == nil {
 		t.Fatal("render accepted a spec that no longer validates")
 	}
 }
@@ -109,7 +109,7 @@ func TestRenderRevalidates(t *testing.T) {
 // TestRenderCopiesEnv checks changing the release doesn't change the spec.
 func TestRenderCopiesEnv(t *testing.T) {
 	s := mustParse(t, "demo.json")
-	r, _ := Render(s, "mohedine", "1")
+	r, _ := Render(s, "mohedine", "", "1")
 	r.App.Env["GREETING"] = "changed"
 	if s.Node().Env["GREETING"] != "Hello from MyCloud" {
 		t.Fatal("release env shares memory with the spec")
@@ -137,6 +137,29 @@ func TestCheckUser(t *testing.T) {
 	for _, bad := range []string{"", "ab", "Mo", "1abc", "mo-hedine", "a12345678901234567890", "admin", "dev", "prod"} {
 		if CheckUser(bad) == nil {
 			t.Errorf("%q accepted", bad)
+		}
+	}
+}
+
+// TestEnvironments checks the dev/qa naming and that nothing else is accepted.
+func TestEnvironments(t *testing.T) {
+	r, err := Render(mustParse(t, "demo.json"), "mohedine", "dev", "1")
+	if err != nil || r.Base.Environment != "dev" || r.App.Environment != "dev" {
+		t.Fatalf("dev: %+v %v", r, err)
+	}
+	for _, bad := range []string{"prod", "staging", "Dev", " "} {
+		if _, err := Render(mustParse(t, "demo.json"), "mohedine", bad, "1"); err == nil {
+			t.Errorf("environment %q accepted", bad)
+		}
+	}
+	cases := []struct{ env, ns, host string }{
+		{"", "t-mohedine-demo", "demo-mohedine.mohedine.dev"},
+		{"dev", "t-dev-mohedine-demo", "demo-mohedine-dev.mohedine.dev"},
+		{"qa", "t-qa-mohedine-demo", "demo-mohedine-qa.mohedine.dev"},
+	}
+	for _, c := range cases {
+		if ns, host := Namespace("mohedine", "demo", c.env), Host("mohedine", "demo", c.env); ns != c.ns || host != c.host {
+			t.Errorf("%q: %s %s", c.env, ns, host)
 		}
 	}
 }

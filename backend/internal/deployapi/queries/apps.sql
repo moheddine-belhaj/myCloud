@@ -22,18 +22,18 @@ SELECT (COALESCE(max(revision), 0) + 1)::integer AS next FROM revisions WHERE ap
 -- name: CreateRevision :one
 INSERT INTO revisions (app_id, revision, spec, created_by)
 VALUES (@app_id, @revision, @spec, @created_by)
-RETURNING app_id, revision, spec, created_by, created_at, status, status_message;
+RETURNING app_id, revision, spec, created_by, created_at, status, status_message, url;
 
 -- name: SetRevisionStatus :exec
-UPDATE revisions SET status = @status, status_message = @status_message
+UPDATE revisions SET status = @status, status_message = @status_message, url = @url
 WHERE app_id = @app_id AND revision = @revision;
 
 -- name: ListLiveApps :many
 SELECT a.name, a.owner_name, a.created_at, r.revision, r.status, r.status_message,
-       r.created_at AS updated_at, r.spec
+       r.created_at AS updated_at, r.url
 FROM apps a
 JOIN LATERAL (
-    SELECT revision, status, status_message, created_at, spec
+    SELECT revision, status, status_message, created_at, url
     FROM revisions WHERE app_id = a.id ORDER BY revision DESC LIMIT 1
 ) r ON true
 WHERE a.owner_id = @owner_id AND a.deleted_at IS NULL
@@ -46,7 +46,7 @@ ORDER BY revision DESC
 LIMIT 20;
 
 -- name: GetRevision :one
-SELECT app_id, revision, spec, created_by, created_at, status, status_message
+SELECT app_id, revision, spec, created_by, created_at, status, status_message, url
 FROM revisions WHERE app_id = @app_id AND revision = @revision;
 
 -- name: MarkAppDeleted :exec

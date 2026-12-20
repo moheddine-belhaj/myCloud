@@ -85,6 +85,7 @@ myCloud/
 │   │   ├── auth/              register, login, sessions, TOTP 2FA
 │   │   ├── identity/          trusted X-User-Id from ForwardAuth
 │   │   ├── metrics/           Prometheus metrics for every service
+│   │   ├── kube/              minimal Kubernetes client: server-side apply, delete (deployer, M7)
 │   │   └── deployspec/        deployment spec v1: parse, validate, map onto the tenant charts (M7)
 │   ├── gen/                   Go code generated from proto/ (don't edit)
 │   ├── tools/                 specctl: check specs, print chart values (not a service)

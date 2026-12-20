@@ -40,4 +40,5 @@ type Revision struct {
 	CreatedAt     pgtype.Timestamptz
 	Status        string
 	StatusMessage string
+	Url           string
 }
