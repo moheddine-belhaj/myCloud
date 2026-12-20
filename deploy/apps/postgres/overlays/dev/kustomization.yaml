@@ -4,6 +4,9 @@ namespace: mycloud-dev
 resources:
   - ../../base
   - external-secret.yaml   # auth-db from Vault (was a SOPS generator)
+  - databaserole-deploy.yaml      # deploy-api (M7), dev only for now
+  - database-deploy.yaml
+  - external-secret-deploy.yaml   # deploy-db from Vault
 components:
   - ../../components/network-policy
 labels:

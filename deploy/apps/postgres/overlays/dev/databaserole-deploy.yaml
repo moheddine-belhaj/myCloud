@@ -1,0 +1,12 @@
+# deploy-api's role (M7). Dev only for now: moves to ../../base with qa/prod at the end of M7.
+apiVersion: postgresql.cnpg.io/v1
+kind: DatabaseRole
+metadata:
+  name: deploy
+spec:
+  cluster:
+    name: db
+  name: deploy
+  login: true
+  passwordSecret:
+    name: deploy-db     # kubernetes.io/basic-auth from Vault (external-secret-deploy.yaml)

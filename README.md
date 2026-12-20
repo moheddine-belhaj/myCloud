@@ -78,7 +78,7 @@ flowchart LR
 ```
 myCloud/
 ├── backend/                   Go API
-│   ├── cmd/                   entry points: api/, auth/, deployer/ (gRPC)
+│   ├── cmd/                   entry points: api/, auth/, deployer/ (gRPC), deploy-api/
 │   ├── config/                configuration from environment variables
 │   ├── internal/
 │   │   ├── health/            /healthz and /readyz probes

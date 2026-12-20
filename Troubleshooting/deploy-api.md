@@ -1,0 +1,81 @@
+# deploy-api (M7 PR 3b)
+
+The public deployments API in `mycloud-dev` (dev only for now). Code and API reference:
+`backend/internal/deployapi/README.md`; values: `deploy/services/deploy-api/`.
+
+## 1. Before the merge: the database password in Vault
+
+deploy-api has its own database `deploy` and role `deploy` in the dev cluster `db`. Their password lives only in
+Vault, like `auth-db`. Create it once, on your PC, logged in to Vault. The password is generated and piped in,
+so it never appears on screen or in the shell history (hex, because it goes into a URL):
+
+```bash
+openssl rand -hex 24 | vault kv put secret/mycloud/dev/deploy-db username=deploy password=-
+vault kv get -field=username secret/mycloud/dev/deploy-db; echo     # deploy
+```
+
+## 2. After the merge
+
+Argo CD syncs `postgres-dev` (role, database, ExternalSecret) and creates `deploy-api-dev`. CI builds
+`mycloud-deploy-api` and writes its tag into `deploy/services/deploy-api/dev/values.yaml`; until that commit lands
+the pod shows `ImagePullBackOff` on `sha-REPLACEME` (and `MyCloudTargetDown` may fire once: expected).
+
+```bash
+k -n mycloud-dev get externalsecret deploy-db                     # SecretSynced True
+k -n mycloud-dev get databaseroles.postgresql.cnpg.io,databases.postgresql.cnpg.io   # deploy: applied
+k -n mycloud-dev exec db-1 -- psql -U postgres -c '\du deploy' -c '\l deploy'
+k -n argocd get application deploy-api-dev                        # Synced, Healthy
+k -n mycloud-dev get pods -l app.kubernetes.io/name=deploy-api    # 1/1 Running
+k -n mycloud-dev logs deploy/deploy-api | head -3                 # "listening" … "deployer":"dns:///deployer:9000"
+k -n mycloud-dev exec db-1 -- psql -U postgres -d deploy -c '\dt' # apps, revisions, audit_events, goose_db_version
+```
+
+## 3. Test through Traefik
+
+Same setup as `Troubleshooting/auth_service.md` (M4 PR 2): a port-forward to Traefik and a session token of an
+account **with a username** (M7 PR 3a).
+
+```bash
+k -n kube-system port-forward svc/traefik 8000:80
+H='Host: cloud-dev.mohedine.dev'
+TOK=<session token>
+C="Cookie: __Host-session=$TOK"
+J='Content-Type: application/json'
+SPEC=$(cat backend/internal/deployspec/testdata/valid/demo.json)
+```
+
+| Test | Command | Expect |
+|---|---|---|
+| Version | `curl -s -H "$H" -H "$C" localhost:8000/api/deployments/_version` | `{"service":"deploy-api",…}` |
+| Schema | `curl -s -H "$H" -H "$C" localhost:8000/api/deployments/_schema \| jq .title` | `"MyCloud deployment spec v1"` |
+| No session | `curl -s -H "$H" localhost:8000/api/deployments` | `401` from auth |
+| List | `curl -s -H "$H" -H "$C" localhost:8000/api/deployments` | `{"apps":[]}` |
+| Bad spec | `curl -s -H "$H" -H "$C" -H "$J" -d '{"spec":{"version":1,"name":"demo","services":[]}}' localhost:8000/api/deployments` | `422 invalid_spec`, `fields` with `spec.services` |
+| Deploy (until PR 4) | `curl -s -H "$H" -H "$C" -H "$J" -d "{\"spec\":$SPEC}" localhost:8000/api/deployments` | `501 not_implemented`: deploy-api → deployer over gRPC worked, the deployer validated and said "not yet" |
+| Nothing kept | List again | `{"apps":[]}`: a first deploy that didn't apply holds no slot |
+| Forged name | add `-H 'X-User-Name: someoneelse'` to List | same answer as without: strip-identity drops it |
+
+The `501` row is the important one: it proves the whole chain Traefik → ForwardAuth → deploy-api → gRPC →
+deployer. From M7 PR 4 the same call gives `202` and a running app.
+
+Database and metrics:
+
+```bash
+k -n mycloud-dev exec db-1 -- psql -U postgres -d deploy -c \
+  "SELECT at, actor_name, action, app, revision, outcome, left(detail, 60) FROM audit_events ORDER BY at DESC LIMIT 5;"
+k -n mycloud-dev port-forward deploy/deploy-api 9091:9090 &
+curl -s localhost:9091/metrics | grep mycloud_deploy_api_deployer_calls_total
+# mycloud_deploy_api_deployer_calls_total{code="Unimplemented",method="Apply"} 1
+```
+
+## 4. Problems
+
+| Symptom | Cause | Fix |
+|---|---|---|
+| `CreateContainerConfigError: secret "deploy-db" not found` | Vault entry missing or ESO hasn't synced | Section 1; `k -n mycloud-dev describe externalsecret deploy-db` |
+| `/readyz` says `postgres: fail`, log `password authentication failed for user "deploy"` | Role not created yet, or the password changed after the Secret | `k -n mycloud-dev get databaserole deploy -o yaml` (status); CNPG reloads the password because of the `cnpg.io/reload` label |
+| `/readyz` says `postgres: fail`, log `i/o timeout` | The db NetworkPolicy doesn't list deploy-api | `k -n mycloud-dev get networkpolicy db -o yaml` must have `app.kubernetes.io/name: deploy-api` |
+| `409 username_required` | The account has no username | `k -n mycloud-dev exec deploy/auth -- /app set-username --email … --username …` |
+| `503 deployer_unavailable` | Deployer down, or its NetworkPolicy doesn't let deploy-api in | `k -n mycloud-dev get pods -l app.kubernetes.io/name=deployer`; the deployer's NetworkPolicy must list `deploy-api` (`grpc.clients`) |
+| `404` on every route | Ingress missing or another router wins | `k -n mycloud-dev get ingress deploy-api`; Traefik picks the longest path, `/api/deployments` beats api's `/api` |
+| `409 app_limit` while testing | Two live apps already | `DELETE /api/deployments/<name>` (from PR 4), or for test data in dev: `UPDATE apps SET deleted_at = now() WHERE …` |

@@ -1,0 +1,33 @@
+# deploy-api (M7): the public deployments API, /api/deployments behind ForwardAuth. See README.md.
+image:
+  repository: ghcr.io/moheddine-belhaj/mycloud-deploy-api
+
+imagePullSecrets:
+  - name: ghcr-pull
+
+# Own database "deploy" and role "deploy" in the env's CNPG cluster (deploy/apps/postgres).
+database:
+  enabled: true
+  name: deploy
+  secret: deploy-db
+
+# Every route needs a session: strip-identity drops forged X-User-*, forwardauth asks auth.
+ingress:
+  enabled: true
+  path: /api/deployments
+  middlewares: [ratelimit, strip-identity, forwardauth]
+
+# /metrics on :9090: HTTP requests, the pool and mycloud_deploy_api_deployer_calls_total.
+metrics:
+  enabled: true
+
+env:
+  DEPLOYER_ADDR: dns:///deployer:9000   # gRPC, same namespace; the deployer lets only deploy-api in
+  MAX_APPS_PER_USER: "2"
+
+networkPolicy:
+  enabled: true
+
+resources:
+  requests: { cpu: 10m, memory: 32Mi }
+  limits: { memory: 128Mi }

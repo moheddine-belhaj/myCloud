@@ -1,0 +1,85 @@
+# deployapi
+
+deploy-api (M7 PR 3b): the public REST API for deployments. It validates specs (`internal/deployspec`), enforces
+per-user limits, keeps apps, revisions and an audit log in its own database (`deploy`), and asks the deployer to
+apply or delete over gRPC. It has no rights in the cluster: only the deployer does.
+
+```mermaid
+sequenceDiagram
+  participant C as curl / canvas (M9)
+  participant T as Traefik + ForwardAuth
+  participant D as deploy-api
+  participant DB as Postgres "deploy"
+  participant P as deployer (gRPC)
+  C->>T: POST /api/deployments {spec, secrets}
+  T->>D: + X-User-Id, X-User-Role, X-User-Name
+  D->>D: deployspec.Parse, secret names
+  D->>DB: tx: lock owner, app limit, app + revision N (status pending)
+  D->>P: Apply(app, spec_json, revision N, secrets) · 10s, retry on Unavailable
+  P-->>D: OK / InvalidArgument / Unimplemented / Unavailable
+  D->>DB: revision N status + audit event
+  D-->>C: 202 / 422 / 501 / 503
+```
+
+## Routes
+
+All under `/api/deployments`, all behind ForwardAuth (`identity.Require`), and the caller needs a username
+(`X-User-Name`, M7 PR 3a). A user only ever sees and changes their own apps.
+
+| Route | Answer |
+|---|---|
+| `GET /api/deployments` | `200 {"apps":[{app, owner, revision, status, statusMessage, url, createdAt, updatedAt}]}` |
+| `POST /api/deployments` | body `{"spec": <spec v1>, "secrets": {"NAME": "value"}}` → `202` with the deployment (`revision` counts up per app) |
+| `GET /api/deployments/{name}` | `200` the app with its latest `spec` and its last 20 `revisions` |
+| `DELETE /api/deployments/{name}` | `202 {"app", "status":"deleting"}` once the deployer accepted it |
+| `GET /api/deployments/_schema` | the spec's JSON Schema (`application/schema+json`) |
+| `GET /api/deployments/_version` | `{"service":"deploy-api","version":…}` |
+
+`_schema` and `_version` start with `_`, which no app name can, so they never hide an app.
+
+## Errors
+
+Every error body is `{"error": "<key>", "message": "<sentence>", "fields": [{path, message}]}`; `fields` only for
+spec problems, with paths into the request body (`spec.services[0].port`, `secrets.STRIPE_KEY`), whether the
+problem was found here or by the deployer.
+
+| Status | `error` | When |
+|---|---|---|
+| 400 | `invalid_json` | not one JSON object, or unknown fields |
+| 401 | `unauthenticated` | no identity (never happens behind ForwardAuth) |
+| 403 | `cross_origin` | a browser's cross-site write |
+| 404 | `not_found` | no such app **of yours** |
+| 409 | `username_required` | the account has no username (admin: `set-username`) |
+| 409 | `app_limit` | `MAX_APPS_PER_USER` live apps already; redeploying one of them is fine |
+| 413 / 415 | `body_too_large` / `unsupported_media_type` | over 128 KiB / not `application/json` |
+| 422 | `invalid_spec` | the spec or the secrets break a rule (`fields`) |
+| 501 | `not_implemented` | the deployer can't deploy yet (until M7 PR 4) |
+| 502 | `deployer_error` | the deployer refused for another reason (logged) |
+| 503 | `deployer_unavailable` | the deployer didn't answer in 10 s after retries |
+
+## Data
+
+| Table | Holds |
+|---|---|
+| `apps` | owner id and username, app name, `deleted_at` (a deleted app keeps its history; the name is free again) |
+| `revisions` | every deploy: number, full spec with defaults filled in, who, when, `status` (`pending`, `applied`, `rejected`, `failed`) and the deployer's message |
+| `audit_events` | every deploy and delete with its outcome; also logged as `"msg":"audit"` (Loki) |
+
+Rules worth knowing:
+
+- **Secret values are never stored or logged**: they go to the deployer only, which writes them to Vault (PR 4).
+  The spec stores the secret **names**.
+- **The app limit can't be raced**: the check and the insert run in one transaction under a per-owner advisory
+  lock, using only that transaction's connection (a second one could deadlock when all pooled connections wait for
+  the lock).
+- **A new app whose first deploy isn't applied is removed again** (the attempt stays in `audit_events`). It never
+  reached the cluster, so it shouldn't hold one of the user's slots. An existing app keeps a failed redeploy in its
+  history, and its previous applied revision keeps running.
+- The deployer validates every request again; deploy-api's own check is there to answer fast and with paths.
+
+## gRPC client (`client.go`)
+
+`DialDeployer` connects lazily (deploy-api starts even if the deployer is down), retries `Unavailable` up to 3
+times with backoff (Apply and Delete are safe to repeat), bounds each call to 10 s, and counts every call in
+`mycloud_deploy_api_deployer_calls_total{method, code}`. Plain HTTP/2 inside the cluster; the deployer's
+NetworkPolicy lets only deploy-api's pods in; mTLS comes in M10.
