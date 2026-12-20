@@ -4,7 +4,7 @@ VALUES (@token_hash, @user_id, @expires_at, @user_agent);
 
 -- name: GetSessionUser :one
 -- Returns the user behind a valid (not expired) session, and whether 2FA is on.
-SELECT u.id, u.email, u.role, u.created_at, s.expires_at AS session_expires_at,
+SELECT u.id, u.email, u.username, u.role, u.created_at, s.expires_at AS session_expires_at,
        (t.enabled_at IS NOT NULL)::boolean AS totp_enabled
 FROM sessions s
 JOIN users u ON u.id = s.user_id

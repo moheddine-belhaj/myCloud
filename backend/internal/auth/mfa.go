@@ -128,7 +128,7 @@ func (s *Service) LoginTOTP(ctx context.Context, challengeTok, code, userAgent s
 	if err != nil {
 		return Session{}, fmt.Errorf("get user: %w", err)
 	}
-	u := User{ID: row.ID, Email: row.Email, Role: row.Role, CreatedAt: row.CreatedAt.Time, TOTPEnabled: true}
+	u := User{ID: row.ID, Email: row.Email, Username: deref(row.Username), Role: row.Role, CreatedAt: row.CreatedAt.Time, TOTPEnabled: true}
 	var sess Session
 	err = pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
 		q := s.q.WithTx(tx)
@@ -262,5 +262,5 @@ func (s *Service) ResetTOTP(ctx context.Context, email string) (User, error) {
 		return User{}, err
 	}
 	slog.WarnContext(ctx, "2fa reset by admin (cli)", "user_id", row.ID, "sessions_ended", ended)
-	return User{ID: row.ID, Email: row.Email, Role: row.Role, CreatedAt: row.CreatedAt.Time}, nil
+	return User{ID: row.ID, Email: row.Email, Username: deref(row.Username), Role: row.Role, CreatedAt: row.CreatedAt.Time}, nil
 }

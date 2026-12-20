@@ -6,6 +6,7 @@ import (
 	"context"
 	"encoding/json"
 	"net/http"
+	"regexp"
 
 	"github.com/google/uuid"
 )
@@ -14,6 +15,8 @@ import (
 const (
 	HeaderUserID   = "X-User-Id"
 	HeaderUserRole = "X-User-Role"
+	// HeaderUserName is the username (M7); absent for accounts that have none yet.
+	HeaderUserName = "X-User-Name"
 )
 
 // Roles a request can carry.
@@ -26,18 +29,27 @@ const (
 type Identity struct {
 	UserID string `json:"userId"`
 	Role   string `json:"role"`
+	// Name is the username, the owner part of tenant names; empty until the account has one.
+	Name string `json:"name,omitempty"`
 }
 
 type ctxKey struct{}
 
-// FromRequest returns the identity from the ForwardAuth headers; ok is false if they are missing or malformed.
+// FromRequest returns the identity from the ForwardAuth headers; ok is false if they are missing or
+// malformed. A present but malformed X-User-Name makes the whole identity invalid.
 func FromRequest(r *http.Request) (Identity, bool) {
-	id, role := r.Header.Get(HeaderUserID), r.Header.Get(HeaderUserRole)
+	id, role, name := r.Header.Get(HeaderUserID), r.Header.Get(HeaderUserRole), r.Header.Get(HeaderUserName)
 	if _, err := uuid.Parse(id); err != nil || (role != RoleUser && role != RoleAdmin) {
 		return Identity{}, false
 	}
-	return Identity{UserID: id, Role: role}, true
+	if name != "" && !nameRe.MatchString(name) {
+		return Identity{}, false
+	}
+	return Identity{UserID: id, Role: role, Name: name}, true
 }
+
+// nameRe is the username format auth enforces (deployspec.CheckUser); reserved names never get this far.
+var nameRe = regexp.MustCompile(`^[a-z][a-z0-9]{2,19}$`)
 
 // FromContext returns the identity stored by Require.
 func FromContext(ctx context.Context) (Identity, bool) {

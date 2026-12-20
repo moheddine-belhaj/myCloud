@@ -106,7 +106,7 @@ so it never shows up in the process list or shell history:
 
 ```bash
 read -rsp 'Admin password (12+ chars): ' PW; echo
-printf '%s\n' "$PW" | go run ./cmd/auth create-admin --email admin@example.com
+printf '%s\n' "$PW" | go run ./cmd/auth create-admin --email admin@example.com --username admin1
 unset PW
 ```
 
@@ -130,7 +130,7 @@ go run ./cmd/auth
 ```
 
 The log shows `listening … "totp_key_id":1` and the applied migrations (`00001_init.sql`, `00002_totp.sql`,
-`00003_mfa_challenges.sql`).
+`00003_mfa_challenges.sql`, `00004_usernames.sql`).
 
 In another terminal:
 
@@ -158,7 +158,7 @@ What happens:
 |---|---|
 | 1. Health | `/readyz`, `/version` |
 | 2. Admin creates an invite | admin login; **first run only:** turns on the admin's 2FA and saves the secret in `adminTotpSecret`; later runs answer the code step; creates invites |
-| 3. Register | a new user registers with the invite (a fresh `user…@example.com` every run) |
+| 3. Register | a new user registers with the invite (a fresh `user…@example.com` every run). Since M7 the body needs a `username`: if your copy of the collection predates it, add `"username": "u{{$timestamp}}"` to the register request |
 | 4. User session | login, `/me`, forbidden invite, logout |
 | 5. Without a session | 401s and the cross-site POST (403) |
 | 6. Validation errors | bad email, short password, extra fields, broken JSON, wrong content type |

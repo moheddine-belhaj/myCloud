@@ -85,3 +85,26 @@ func TestSchemaRules(t *testing.T) {
 		t.Errorf("sessions after user delete = %d, want 0", sessions)
 	}
 }
+
+// TestUsernameRules checks the database side of usernames (M7): optional, valid format, unique.
+func TestUsernameRules(t *testing.T) {
+	pool := testdb.New(t)
+	ctx := context.Background()
+	if err := database.NewMigrator(pool, migrations.FS).Up(ctx); err != nil {
+		t.Fatalf("Up: %v", err)
+	}
+	if _, err := pool.Exec(ctx, `INSERT INTO users (email, password_hash) VALUES ('a@x.com', 'h'), ('b@x.com', 'h')`); err != nil {
+		t.Fatalf("two accounts without a username must be allowed: %v", err)
+	}
+	if _, err := pool.Exec(ctx, `INSERT INTO users (email, username, password_hash) VALUES ('c@x.com', 'mohedine', 'h')`); err != nil {
+		t.Fatalf("valid username: %v", err)
+	}
+	for _, bad := range []string{"Mohedine", "mo", "1abc", "mo-x", "a12345678901234567890"} {
+		if _, err := pool.Exec(ctx, `INSERT INTO users (email, username, password_hash) VALUES ('d@x.com', $1, 'h')`, bad); err == nil {
+			t.Errorf("username %q was accepted", bad)
+		}
+	}
+	if _, err := pool.Exec(ctx, `INSERT INTO users (email, username, password_hash) VALUES ('e@x.com', 'mohedine', 'h')`); err == nil {
+		t.Error("duplicate username was accepted")
+	}
+}

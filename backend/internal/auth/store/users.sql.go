@@ -13,13 +13,14 @@ import (
 )
 
 const createUser = `-- name: CreateUser :one
-INSERT INTO users (email, password_hash, role)
-VALUES ($1, $2, $3)
-RETURNING id, email, role, created_at
+INSERT INTO users (email, username, password_hash, role)
+VALUES ($1, $2, $3, $4)
+RETURNING id, email, username, role, created_at
 `
 
 type CreateUserParams struct {
 	Email        string
+	Username     *string
 	PasswordHash string
 	Role         string
 }
@@ -27,16 +28,23 @@ type CreateUserParams struct {
 type CreateUserRow struct {
 	ID        uuid.UUID
 	Email     string
+	Username  *string
 	Role      string
 	CreatedAt pgtype.Timestamptz
 }
 
 func (q *Queries) CreateUser(ctx context.Context, arg CreateUserParams) (CreateUserRow, error) {
-	row := q.db.QueryRow(ctx, createUser, arg.Email, arg.PasswordHash, arg.Role)
+	row := q.db.QueryRow(ctx, createUser,
+		arg.Email,
+		arg.Username,
+		arg.PasswordHash,
+		arg.Role,
+	)
 	var i CreateUserRow
 	err := row.Scan(
 		&i.ID,
 		&i.Email,
+		&i.Username,
 		&i.Role,
 		&i.CreatedAt,
 	)
@@ -57,7 +65,7 @@ func (q *Queries) GetPasswordHash(ctx context.Context, id uuid.UUID) (string, er
 }
 
 const getUserByEmail = `-- name: GetUserByEmail :one
-SELECT id, email, password_hash, role, created_at
+SELECT id, email, password_hash, role, created_at, username
 FROM users
 WHERE email = $1
 `
@@ -71,12 +79,13 @@ func (q *Queries) GetUserByEmail(ctx context.Context, email string) (User, error
 		&i.PasswordHash,
 		&i.Role,
 		&i.CreatedAt,
+		&i.Username,
 	)
 	return i, err
 }
 
 const getUserByID = `-- name: GetUserByID :one
-SELECT id, email, role, created_at
+SELECT id, email, username, role, created_at
 FROM users
 WHERE id = $1
 `
@@ -84,6 +93,7 @@ WHERE id = $1
 type GetUserByIDRow struct {
 	ID        uuid.UUID
 	Email     string
+	Username  *string
 	Role      string
 	CreatedAt pgtype.Timestamptz
 }
@@ -94,6 +104,43 @@ func (q *Queries) GetUserByID(ctx context.Context, id uuid.UUID) (GetUserByIDRow
 	err := row.Scan(
 		&i.ID,
 		&i.Email,
+		&i.Username,
+		&i.Role,
+		&i.CreatedAt,
+	)
+	return i, err
+}
+
+const setUsername = `-- name: SetUsername :one
+UPDATE users
+SET username = $1
+WHERE email = $2
+  AND username IS NULL
+RETURNING id, email, username, role, created_at
+`
+
+type SetUsernameParams struct {
+	Username *string
+	Email    string
+}
+
+type SetUsernameRow struct {
+	ID        uuid.UUID
+	Email     string
+	Username  *string
+	Role      string
+	CreatedAt pgtype.Timestamptz
+}
+
+// Sets the username of an account that has none yet (accounts from before M7).
+// No row: unknown email, or the account already has a username.
+func (q *Queries) SetUsername(ctx context.Context, arg SetUsernameParams) (SetUsernameRow, error) {
+	row := q.db.QueryRow(ctx, setUsername, arg.Username, arg.Email)
+	var i SetUsernameRow
+	err := row.Scan(
+		&i.ID,
+		&i.Email,
+		&i.Username,
 		&i.Role,
 		&i.CreatedAt,
 	)

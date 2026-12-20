@@ -26,9 +26,11 @@ sequenceDiagram
 |---|---|
 | 1 | Deployment spec v1: Go types, strict parsing, defaults, validation, mapping onto the tenant charts, JSON Schema, `specctl` |
 | 2 | `proto/` with buf, `deployer` gRPC skeleton (health, metrics, `Unimplemented`), NetworkPolicy, no rights yet |
-| 3 | `deploy-api`: REST, own database, per-user limits, audit log, gRPC client; `api` folded in |
+| 3a | Usernames in auth: `users.username`, registration and CLI, `X-User-Name` through ForwardAuth |
+| 3b | `deploy-api`: REST, own database, per-user limits, audit log, gRPC client |
 | 4 | Apply and Delete for real: Applications, env prefixes, pinned chart tags, secrets to Vault, minimal RBAC |
 | 5 | Live status: `WatchStatus` → SSE, metrics, alerts, Grafana row |
+| 6 | Cleanup: `/api/whoami` moves to deploy-api, the old `api` app is removed |
 
 ## PR 1: deployment spec v1 ✅
 
@@ -59,7 +61,7 @@ examples through the tenant charts" prints `demo.json renders the same manifests
 
 Details, field table and mapping: [backend/internal/deployspec/README.md](../backend/internal/deployspec/README.md).
 
-## PR 2: proto and deployer skeleton
+## PR 2: proto and deployer skeleton ✅
 
 ```mermaid
 flowchart LR
@@ -92,3 +94,41 @@ Done when: `deployer-dev` is Healthy; grpcurl from a pod labelled `deploy-api` l
 `SERVING`, `InvalidArgument` for a bad request and `Unimplemented` for a valid one; the same pod without the
 label times out; `mycloud_grpc_server_handled_total` shows the calls. Steps:
 [Troubleshooting/deployer.md](../Troubleshooting/deployer.md).
+
+Fixes after the merge: `git apply` run from `backend/` had skipped every path outside it (apply patches from the
+repo root); `buf.gen.yaml` lost `clean: true`, which deleted `backend/gen/README.md`; the reflection test reads the
+status from `Recv` (a refused stream makes `Send` return `io.EOF`).
+
+## PR 3a: usernames in auth
+
+Tenant names need an owner name (`t-<user>-<app>`, `<app>-<user>.mohedine.dev`), but accounts only had an email
+and a UUID. The username belongs to identity, so auth owns it and hands it on like the user id.
+
+```mermaid
+sequenceDiagram
+  participant B as Browser
+  participant T as Traefik
+  participant A as auth :8081/verify
+  participant S as service (api, deploy-api)
+  B->>T: request + session cookie (+ a forged X-User-Name)
+  T->>T: strip-identity drops client X-User-*
+  T->>A: GET /verify
+  A-->>T: 200 X-User-Id, X-User-Role, X-User-Name
+  T->>S: request + the three headers from auth
+  S->>S: identity.FromRequest → Identity{UserID, Role, Name}
+```
+
+1. **Migration `00004_usernames.sql`**: `users.username`, optional (accounts from before M7), format
+   `^[a-z][a-z0-9]{2,19}$`, unique. Reserved names (`admin`, `dev`, `prod`, …) are refused in Go.
+2. **One rule**: `NormalizeUsername` lowercases and calls `deployspec.CheckUser`, the tenant owner rule, so every
+   username is a valid tenant owner and no second copy of the rule exists.
+3. **Registration** takes `username` (`400 invalid_username`, `409 username_taken`; the invite stays usable);
+   `create-admin` needs `--username`; new CLI command `set-username` fills in a missing username and never changes
+   one (the user's tenants are named after it). `/me` and `whoami` show it.
+4. **ForwardAuth**: `/verify` adds `X-User-Name`; the `forwardauth` middleware copies it, `strip-identity` deletes
+   a client-sent one; `identity.FromRequest` rejects a malformed name. Also sets `trustForwardHeader: false` and
+   `maxResponseBodySize: 4096` (Traefik warnings; reasons in `deploy/charts/service/README.md`). Chart `service` 0.3.1.
+
+Done when: existing accounts have a username (`set-username`), `whoami` shows `"name"`, a forged `X-User-Name`
+is ignored, and the Traefik warnings about ForwardAuth are gone. Steps:
+[Troubleshooting/auth_service.md](../Troubleshooting/auth_service.md#m7-pr-3a-usernames).

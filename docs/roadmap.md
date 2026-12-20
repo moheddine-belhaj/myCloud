@@ -10,12 +10,12 @@ No service reads another service's tables.
 
 | Service | Since | Owns | Exposes | Talks to |
 |---|---|---|---|---|
-| `auth` | M1 | users, invites, sessions, 2FA (own database) | REST `/api/auth/*`, ForwardAuth `/verify` | Postgres, Redis |
+| `auth` | M1 | users and usernames, invites, sessions, 2FA (own database) | REST `/api/auth/*`, ForwardAuth `/verify` | Postgres, Redis |
 | `deploy-api` | M7 | projects, deployments, specs, status history (own database) | REST `/api/deployments/*` + SSE, behind ForwardAuth | its Postgres, `deployer` and later `assistant` over **gRPC** |
 | `deployer` | M7 | nothing stored: the cluster is its state | **gRPC** `DeployerService`, inside the cluster only | Kubernetes API (Argo CD Applications), Vault `secret/tenants/*` |
 | `assistant` | M11 | prompts, the LLM key | **gRPC** `AssistantService`, inside the cluster only | an LLM API |
 
-`api` (today only `/api/whoami` and `/version`) is folded into `deploy-api` in M7 PR 3 and removed.
+`api` (today only `/api/whoami` and `/version`) is folded into `deploy-api` at the end of M7 (PR 6) and removed.
 
 ```mermaid
 flowchart LR
@@ -164,9 +164,11 @@ changes without a version bump, and a workflow tags `<chart>-<version>` on `main
 |---|---|
 | 1 | **Deployment spec v1** (`backend/internal/deployspec`): Go types, strict parsing, defaults, validation (the same rules as the charts' schemas, checked by a test), spec → chart values mapping, JSON Schema, `specctl`, examples, tests |
 | 2 | **Proto and deployer skeleton**: `proto/` with buf (lint, breaking check, generated code check in CI), `cmd/deployer` gRPC server with health, metrics interceptors and full request validation (then `Unimplemented`); chart `service` gets a `grpc` block (gRPC probes, NetworkPolicy only from `deploy-api`, no Ingress) and an own ServiceAccount without rights; dev only |
-| 3 | **deploy-api**: REST (OpenAPI) `POST/GET/DELETE /api/deployments`, own database (goose + sqlc), per-user limits (number of apps), audit log, gRPC client with deadlines and retries on `Unavailable`; `api`'s routes move here |
+| 3a | **Usernames in auth**: `users.username` (same rule as tenant owners), registration and CLI, `X-User-Name` through ForwardAuth, so deploy-api knows the owner name for `t-<user>-<app>` |
+| 3b | **deploy-api**: REST (OpenAPI) `POST/GET/DELETE /api/deployments`, own database (goose + sqlc), per-user limits (number of apps), audit log, gRPC client with deadlines and retries on `Unavailable` |
 | 4 | **Apply and Delete for real**: the deployer builds the two Applications exactly like `deploy/argocd/tenants.yaml` (server-side apply, field manager `mycloud-deployer`), env prefixes, pinned chart tags, secret values to Vault (role `deployer`, `secret/tenants/*` only); RBAC: Applications in `argocd` and nothing else; the demo tenant moves from `tenants.yaml` to the deployer |
 | 5 | **Live status**: deployer watches Applications and pods in `t-*` → `WatchStatus`; deploy-api stores phase history and serves SSE; metrics (applies by result, apply duration, open streams), alerts (`DeployerDown`, failed applies), a Grafana row |
+| 6 | **Cleanup**: `/api/whoami` moves to deploy-api, the old `api` app (Kustomize, CI entry, Ingress) is removed |
 
 Done when: a `curl` with a spec gives a running app at its URL with live events over SSE, a delete removes it
 and its namespace, and `scripts/tenant-isolation-test.sh` passes against a tenant the deployer created.

@@ -49,7 +49,7 @@ func TestRegister(t *testing.T) {
 	ctx := context.Background()
 	code := newInvite(t, s)
 
-	u, err := s.Register(ctx, " "+code+"\n", "  Mo@Example.COM ", goodPassword)
+	u, err := s.Register(ctx, " "+code+"\n", "  Mo@Example.COM ", testName("  Mo@Example.COM "), goodPassword)
 	if err != nil {
 		t.Fatalf("Register: %v", err)
 	}
@@ -76,7 +76,7 @@ func TestRegister(t *testing.T) {
 	}
 
 	// A used invite can't be used again.
-	if _, err := s.Register(ctx, code, "other@example.com", goodPassword); !errors.Is(err, ErrInvalidInvite) {
+	if _, err := s.Register(ctx, code, "other@example.com", testName("other@example.com"), goodPassword); !errors.Is(err, ErrInvalidInvite) {
 		t.Errorf("Register with used invite: err = %v, want ErrInvalidInvite", err)
 	}
 }
@@ -85,10 +85,10 @@ func TestRegisterInvalidInvite(t *testing.T) {
 	s, pool := newTestService(t)
 	ctx := context.Background()
 
-	if _, err := s.Register(ctx, "no-such-code", "mo@example.com", goodPassword); !errors.Is(err, ErrInvalidInvite) {
+	if _, err := s.Register(ctx, "no-such-code", "mo@example.com", testName("mo@example.com"), goodPassword); !errors.Is(err, ErrInvalidInvite) {
 		t.Errorf("unknown code: err = %v, want ErrInvalidInvite", err)
 	}
-	if _, err := s.Register(ctx, "   ", "mo@example.com", goodPassword); !errors.Is(err, ErrInvalidInvite) {
+	if _, err := s.Register(ctx, "   ", "mo@example.com", testName("mo@example.com"), goodPassword); !errors.Is(err, ErrInvalidInvite) {
 		t.Errorf("empty code: err = %v, want ErrInvalidInvite", err)
 	}
 
@@ -96,7 +96,7 @@ func TestRegisterInvalidInvite(t *testing.T) {
 	if _, err := pool.Exec(ctx, "UPDATE invites SET expires_at = now() - interval '1 minute'"); err != nil {
 		t.Fatalf("expire invite: %v", err)
 	}
-	if _, err := s.Register(ctx, code, "mo@example.com", goodPassword); !errors.Is(err, ErrInvalidInvite) {
+	if _, err := s.Register(ctx, code, "mo@example.com", testName("mo@example.com"), goodPassword); !errors.Is(err, ErrInvalidInvite) {
 		t.Errorf("expired code: err = %v, want ErrInvalidInvite", err)
 	}
 }
@@ -105,11 +105,11 @@ func TestRegisterDuplicateEmailKeepsInvite(t *testing.T) {
 	s, pool := newTestService(t)
 	ctx := context.Background()
 
-	if _, err := s.Register(ctx, newInvite(t, s), "mo@example.com", goodPassword); err != nil {
+	if _, err := s.Register(ctx, newInvite(t, s), "mo@example.com", testName("mo@example.com"), goodPassword); err != nil {
 		t.Fatalf("first Register: %v", err)
 	}
 	code := newInvite(t, s)
-	if _, err := s.Register(ctx, code, "MO@example.com", goodPassword); !errors.Is(err, ErrEmailTaken) {
+	if _, err := s.Register(ctx, code, "MO@example.com", testName("MO@example.com"), goodPassword); !errors.Is(err, ErrEmailTaken) {
 		t.Fatalf("duplicate email: err = %v, want ErrEmailTaken", err)
 	}
 	// The transaction rolled back, so the second invite is still unused.
@@ -120,7 +120,7 @@ func TestRegisterDuplicateEmailKeepsInvite(t *testing.T) {
 	if unused != 1 {
 		t.Errorf("unused invites = %d, want 1", unused)
 	}
-	if _, err := s.Register(ctx, code, "new@example.com", goodPassword); err != nil {
+	if _, err := s.Register(ctx, code, "new@example.com", testName("new@example.com"), goodPassword); err != nil {
 		t.Errorf("reuse the kept invite: %v", err)
 	}
 }
@@ -131,15 +131,15 @@ func TestRegisterValidation(t *testing.T) {
 	code := newInvite(t, s)
 
 	for _, email := range []string{"", "mo", "mo@", "@example.com", "Mo <mo@example.com>", "mo@localhost", "a b@example.com"} {
-		if _, err := s.Register(ctx, code, email, goodPassword); !errors.Is(err, ErrInvalidEmail) {
+		if _, err := s.Register(ctx, code, email, testName(email), goodPassword); !errors.Is(err, ErrInvalidEmail) {
 			t.Errorf("email %q: err = %v, want ErrInvalidEmail", email, err)
 		}
 	}
-	if _, err := s.Register(ctx, code, "mo@example.com", "too short"); !errors.Is(err, ErrPasswordLength) {
+	if _, err := s.Register(ctx, code, "mo@example.com", testName("mo@example.com"), "too short"); !errors.Is(err, ErrPasswordLength) {
 		t.Errorf("short password: err = %v, want ErrPasswordLength", err)
 	}
 	// Validation failures must not consume the invite.
-	if _, err := s.Register(ctx, code, "mo@example.com", goodPassword); err != nil {
+	if _, err := s.Register(ctx, code, "mo@example.com", testName("mo@example.com"), goodPassword); err != nil {
 		t.Errorf("Register after failed attempts: %v", err)
 	}
 }
@@ -180,17 +180,17 @@ func TestCreateAdmin(t *testing.T) {
 	s, _ := newTestService(t)
 	ctx := context.Background()
 
-	u, err := s.CreateAdmin(ctx, "Admin@Example.com", goodPassword)
+	u, err := s.CreateAdmin(ctx, "Admin@Example.com", testName("Admin@Example.com"), goodPassword)
 	if err != nil {
 		t.Fatalf("CreateAdmin: %v", err)
 	}
 	if u.Role != RoleAdmin || u.Email != "admin@example.com" {
 		t.Errorf("user = %+v, want admin admin@example.com", u)
 	}
-	if _, err := s.CreateAdmin(ctx, "admin@example.com", goodPassword); !errors.Is(err, ErrEmailTaken) {
+	if _, err := s.CreateAdmin(ctx, "admin@example.com", testName("admin@example.com"), goodPassword); !errors.Is(err, ErrEmailTaken) {
 		t.Errorf("second CreateAdmin: err = %v, want ErrEmailTaken", err)
 	}
-	if _, err := s.CreateAdmin(ctx, "b@example.com", "short"); !errors.Is(err, ErrPasswordLength) {
+	if _, err := s.CreateAdmin(ctx, "b@example.com", testName("b@example.com"), "short"); !errors.Is(err, ErrPasswordLength) {
 		t.Errorf("short password: err = %v, want ErrPasswordLength", err)
 	}
 }
@@ -203,7 +203,7 @@ func TestRegisterConcurrentSameInvite(t *testing.T) {
 	errs := make(chan error, n)
 	for i := range n {
 		go func() {
-			_, err := s.Register(context.Background(), code, "user"+string(rune('a'+i))+"@example.com", goodPassword)
+			_, err := s.Register(context.Background(), code, "user"+string(rune('a'+i))+"@example.com", testName("user"+string(rune('a'+i))+"@example.com"), goodPassword)
 			errs <- err
 		}()
 	}
@@ -222,6 +222,21 @@ func TestRegisterConcurrentSameInvite(t *testing.T) {
 	}
 }
 
+// testName derives a valid username from a test email: "u" + the letters and digits of the local part.
+func testName(email string) string {
+	var b strings.Builder
+	b.WriteString("u")
+	for _, r := range strings.ToLower(strings.SplitN(strings.TrimSpace(email), "@", 2)[0]) {
+		if (r >= 'a' && r <= 'z') || (r >= '0' && r <= '9') {
+			b.WriteRune(r)
+		}
+	}
+	for b.Len() < 3 {
+		b.WriteString("x")
+	}
+	return b.String()[:min(b.Len(), 20)]
+}
+
 // newUser registers a user with role and returns it.
 func newUser(t *testing.T, s *Service, email, role string) User {
 	t.Helper()
@@ -230,9 +245,9 @@ func newUser(t *testing.T, s *Service, email, role string) User {
 		err error
 	)
 	if role == RoleAdmin {
-		u, err = s.CreateAdmin(context.Background(), email, goodPassword)
+		u, err = s.CreateAdmin(context.Background(), email, testName(email), goodPassword)
 	} else {
-		u, err = s.Register(context.Background(), newInvite(t, s), email, goodPassword)
+		u, err = s.Register(context.Background(), newInvite(t, s), email, testName(email), goodPassword)
 	}
 	if err != nil {
 		t.Fatalf("create %s %s: %v", role, email, err)

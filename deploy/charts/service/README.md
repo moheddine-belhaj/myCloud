@@ -34,9 +34,17 @@ The auth release creates two Middlewares; any Ingress in the same namespace can 
 
 | Middleware | What it does |
 |---|---|
-| `strip-identity` | deletes client-sent `X-User-Id` / `X-User-Role` (a header set to `""` is removed by Traefik) |
-| `forwardauth` | asks `http://auth.<ns>.svc.cluster.local:8081/verify` first; on `200` copies `X-User-Id` / `X-User-Role` onto the request, otherwise returns auth's `401`/`403` to the client |
+| `strip-identity` | deletes client-sent `X-User-Id` / `X-User-Role` / `X-User-Name` (a header set to `""` is removed by Traefik) |
+| `forwardauth` | asks `http://auth.<ns>.svc.cluster.local:8081/verify` first; on `200` copies `X-User-Id` / `X-User-Role` / `X-User-Name` onto the request, otherwise returns auth's `401`/`403` to the client |
 | `ratelimit` | token bucket per client IP (`CF-Connecting-IP`): `average` requests per `period` with bursts up to `burst`; above that Traefik answers `429` (values `rateLimit.*`, created with `rateLimit.provide`) |
+
+`forwardauth` sets two options explicitly (Traefik warns when they are left at their defaults):
+
+- `trustForwardHeader: false`: Traefik drops the client's `X-Forwarded-*` headers and writes its own from the real
+  request. `Verify` takes the method and host for its cross-site check from `X-Forwarded-Method`/`-Host`; trusting the
+  client's values would let a cross-site `POST` claim to be a `GET`.
+- `maxResponseBodySize: 4096`: `/verify` returns no body (200) or a one-line JSON error (401/403/500). A larger
+  response is cut off by Traefik instead of being buffered without limit.
 
 Order matters: `ratelimit` first (floods never reach ForwardAuth's database lookup), then `strip-identity`, then `forwardauth`. Public routes (auth's login, register) use `ratelimit` and `strip-identity`. Traefik's buckets live in memory: they reset when Traefik restarts, which is fine for a flood limit. How a service reads the headers: `backend/internal/identity/README.md`.
 

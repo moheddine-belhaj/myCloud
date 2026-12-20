@@ -20,6 +20,7 @@ Suggested location in the repo: `deploy/services/auth/README.md`
 - [M3 PR 1: TOTP encryption key](#m3-pr-1-totp-encryption-key)
 - [M3 PR 2: 2FA setup, enable, disable](#m3-pr-2-2fa-setup-enable-disable)
 - [M3 PR 3: login with 2FA](#m3-pr-3-login-with-2fa)
+- [M7 PR 3a: usernames](#m7-pr-3a-usernames)
 - [Connect to the database by hand](#connect-to-the-database-by-hand)
 - [Troubleshooting](#troubleshooting)
 
@@ -476,6 +477,42 @@ k run np-test --rm -it --restart=Never -n default --image=curlimages/curl -- \
 
 When dev passes: set `networkPolicy.enabled: true` in `deploy/services/auth/{qa,prod}/values.yaml`, add `components: [../../components/network-policy]` to the qa/prod overlays of api and postgres, and add `deploy/apps/baseline/overlays/{qa,prod}`. Promote auth to qa/prod before that.
 
+## M7 PR 3a: usernames
+
+Every account needs a username: it is the owner part of tenant names, `t-<username>-<app>` and
+`<app>-<username>.mohedine.dev`. Rules (`deployspec.CheckUser`): 3–20 lowercase letters or digits, starting with a
+letter, not reserved (`admin`, `root`, `system`, `mycloud`, `platform`, `tenant`, `dev`, `qa`, `prod`, `test`).
+A username never changes once set.
+
+After the merge, migration `00004_usernames.sql` adds the column; existing accounts have none yet. Give each one
+its username (once per environment):
+
+```bash
+k -n mycloud-dev exec deploy/auth -- /app set-username --email you@example.com --username mohedine
+# username of you@example.com is now mohedine (id …)
+```
+
+List accounts that still have none:
+
+```bash
+k -n mycloud-dev exec -it db-1 -- psql -d auth -c "SELECT email, username, role FROM users ORDER BY created_at;"
+```
+
+Check that the username reaches the services (same port-forward as M4 PR 2):
+
+```bash
+curl -s -H "$H" -H "Cookie: __Host-session=$TOK" localhost:8000/api/whoami         # {"userId":…,"role":…,"name":"mohedine"}
+curl -s -H "$H" -H "Cookie: __Host-session=$TOK" -H 'X-User-Name: someoneelse' \
+     localhost:8000/api/whoami                                                       # still "name":"mohedine": strip-identity drops the forged header
+curl -s -H "$H" -H "Cookie: __Host-session=$TOK" localhost:8000/api/auth/me         # "username":"mohedine"
+```
+
+An account without a username still logs in and works; `whoami` just has no `name`, and deploy-api (M7 PR 3b)
+will refuse to deploy for it until an admin sets one.
+
+New registrations send it in the body: `{"inviteCode":"…","email":"…","username":"mohedine","password":"…"}`.
+Errors: `400 invalid_username`, `409 username_taken` (the invite stays usable).
+
 ## Connect to the database by hand
 
 **SQL shell inside the database pod** (superuser, no password; on prod use the primary,
@@ -531,6 +568,8 @@ unset PGPASSWORD
 |---|---|
 | auth pod `CreateContainerConfigError: secret "auth-db" not found` | ESO hasn't created it yet. `kubectl -n mycloud-dev get externalsecret auth-db`, and `kubectl -n argocd get app postgres-dev` |
 | Postman folder 2 stops at "Login (admin): 2FA code" with `adminTotpSecret is empty` | The admin has 2FA but Postman doesn't know the secret. Use a fresh local database, or `reset-2fa` the local admin |
+| `set-username` says `the account already has a username` | Usernames never change: the user's tenants are named after it. Pick it before the first deploy |
+| `whoami` has no `name` for an account with a username | `strip-identity`/`forwardauth` from before M7 PR 3a: check `k -n mycloud-dev get middleware forwardauth -o yaml` lists `X-User-Name` under `authResponseHeaders` |
 | Every 2FA code is `invalid_code` | Clock drift: codes are accepted ±30 s. Check the phone's time and `timedatectl` on the nodes |
 | 2FA request returns 500, log says `open totp secret` | The row was sealed with another key: `auth-totp` in Vault was changed. Restore the old key, or reset that user's 2FA |
 | auth exits at start: `TOTP_KEY is required` / `must be 32 bytes` | Secret `auth-totp` missing or wrong. Check `vault kv get secret/mycloud/<env>/auth-totp` and `kubectl -n mycloud-<env> get externalsecret auth-totp` |

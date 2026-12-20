@@ -36,7 +36,10 @@ const maxConcurrentHashes = 4
 
 const usage = `usage:
   auth [serve]                                  start the HTTP server
-  auth create-admin --email EMAIL < password    create an admin account
+  auth create-admin --email EMAIL --username NAME < password
+                                                create an admin account
+  auth set-username --email EMAIL --username NAME
+                                                give an account from before M7 its username
   auth create-invite [--ttl 168h]               print a new invite code
   auth reset-2fa --email EMAIL                  remove 2FA from an account
   auth unlock --email EMAIL [--ip IP]           clear failed-login locks
@@ -134,7 +137,7 @@ func run(args []string, stdin io.Reader, stdout, stderr io.Writer) error {
 	case "serve":
 		slog.SetDefault(slog.New(slog.NewJSONHandler(stdout, nil)).With("service", "auth"))
 		return serve()
-	case "create-admin", "create-invite", "reset-2fa", "unlock":
+	case "create-admin", "set-username", "create-invite", "reset-2fa", "unlock":
 		// Logs go to stderr so stdout only carries the command's result.
 		slog.SetDefault(slog.New(slog.NewJSONHandler(stderr, nil)).With("service", "auth", "command", cmd))
 		return runCLI(cmd, args, stdin, stdout, stderr)
