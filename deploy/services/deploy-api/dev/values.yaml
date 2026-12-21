@@ -2,6 +2,6 @@
 # Only dev for now, like the deployer; qa and prod folders come at the end of M7.
 environment: dev
 image:
-  tag: sha-65e2bad
+  tag: sha-b2885ce
 ingress:
   host: cloud-dev.mohedine.dev
