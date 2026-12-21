@@ -284,7 +284,7 @@ jobs:
       packages: write
     strategy:
       matrix:
-        service: [api, auth, deployer, deploy-api]      # one entry per folder in backend/cmd
+        service: [auth, deployer, deploy-api]      # one entry per folder in backend/cmd
     steps:
       - uses: actions/checkout@v5
       - id: vars

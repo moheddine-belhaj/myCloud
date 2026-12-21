@@ -2,7 +2,7 @@
 
 Go module `github.com/moheddine-belhaj/mycloud/backend`. Several small services share one module and one image recipe.
 
-- `cmd/` – one folder per program (`api`, `auth`).
+- `cmd/` – one folder per program (`auth`, `deploy-api`, `deployer`).
 - `config/` – settings from environment variables.
 - `internal/` – private packages: health, database (pool + migrator), httpserver, auth (2FA, migrations/queries/sqlc store), testdb.
 - `migrations/` – unused placeholder; migrations live in `internal/<service>/migrations`.

@@ -1346,7 +1346,7 @@
     },
     {
       "type": "timeseries",
-      "title": "Log lines by level (auth, api)",
+      "title": "Log lines by level (Go services)",
       "id": 24,
       "datasource": {
         "type": "loki",
@@ -1391,14 +1391,14 @@
             "uid": "loki"
           },
           "refId": "A",
-          "expr": "sum by (app, level) (count_over_time({namespace=\"$namespace\", app=~\"auth|api\"} [$__auto]))",
+          "expr": "sum by (app, level) (count_over_time({namespace=\"$namespace\", app=~\"auth|deploy-api|deployer\"} [$__auto]))",
           "legendFormat": "{{app}} {{level}}"
         }
       ]
     },
     {
       "type": "logs",
-      "title": "Warnings and errors (auth, api)",
+      "title": "Warnings and errors (Go services)",
       "id": 25,
       "datasource": {
         "type": "loki",
@@ -1426,7 +1426,7 @@
             "uid": "loki"
           },
           "refId": "A",
-          "expr": "{namespace=\"$namespace\", app=~\"auth|api\", level=~\"WARN|ERROR\"}",
+          "expr": "{namespace=\"$namespace\", app=~\"auth|deploy-api|deployer\", level=~\"WARN|ERROR\"}",
           "queryType": "range"
         }
       ]

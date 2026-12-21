@@ -171,7 +171,6 @@ kill %1
 
 Through the Ingress (browser, Cloudflare Access login for dev/qa):
 - `https://cloud-dev.mohedine.dev/api/auth/version` → auth's JSON
-- `https://cloud-dev.mohedine.dev/version` → still the api's JSON
 
 Prod (public, no Access):
 ```bash
@@ -453,14 +452,14 @@ k -n kube-system port-forward svc/traefik 8000:80
 H='Host: cloud-dev.mohedine.dev'
 TOK=<session token from Postman (adminToken) or from a login>
 
-curl -s -H "$H" -H "Cookie: __Host-session=$TOK" localhost:8000/api/whoami         # 200 {"userId":…,"role":…}
-curl -s -H "$H" localhost:8000/api/whoami                                           # 401 unauthenticated (from auth)
+curl -s -H "$H" -H "Cookie: __Host-session=$TOK" localhost:8000/api/deployments/_whoami         # 200 {"userId":…,"role":…}
+curl -s -H "$H" localhost:8000/api/deployments/_whoami                                           # 401 unauthenticated (from auth)
 curl -s -H "$H" -H 'X-User-Id: 00000000-0000-0000-0000-000000000000' \
-     -H 'X-User-Role: admin' localhost:8000/api/whoami                              # 401: forged headers alone get nothing
+     -H 'X-User-Role: admin' localhost:8000/api/deployments/_whoami                              # 401: forged headers alone get nothing
 curl -s -H "$H" -H "Cookie: __Host-session=$TOK" -H 'X-User-Role: admin' \
-     localhost:8000/api/whoami                                                       # role from the session, not the header
+     localhost:8000/api/deployments/_whoami                                                       # role from the session, not the header
 curl -s -X POST -H "$H" -H "Cookie: __Host-session=$TOK" -H 'Sec-Fetch-Site: cross-site' \
-     localhost:8000/api/whoami                                                       # 403 cross_origin
+     localhost:8000/api/deployments/_whoami                                                       # 403 cross_origin
 curl -s -H "$H" -H "Cookie: __Host-session=$TOK" localhost:8000/api/auth/me         # auth still works through Traefik
 ```
 
@@ -501,9 +500,9 @@ k -n mycloud-dev exec -it db-1 -- psql -d auth -c "SELECT email, username, role 
 Check that the username reaches the services (same port-forward as M4 PR 2):
 
 ```bash
-curl -s -H "$H" -H "Cookie: __Host-session=$TOK" localhost:8000/api/whoami         # {"userId":…,"role":…,"name":"mohedine"}
+curl -s -H "$H" -H "Cookie: __Host-session=$TOK" localhost:8000/api/deployments/_whoami         # {"userId":…,"role":…,"name":"mohedine"}
 curl -s -H "$H" -H "Cookie: __Host-session=$TOK" -H 'X-User-Name: someoneelse' \
-     localhost:8000/api/whoami                                                       # still "name":"mohedine": strip-identity drops the forged header
+     localhost:8000/api/deployments/_whoami                                                       # still "name":"mohedine": strip-identity drops the forged header
 curl -s -H "$H" -H "Cookie: __Host-session=$TOK" localhost:8000/api/auth/me         # "username":"mohedine"
 ```
 
@@ -586,7 +585,7 @@ unset PGPASSWORD
 | `verify` gives `X-User-Role: user` for an admin | Expected until the admin turns on 2FA: the effective role is `admin` only with 2FA, like `RequireAdmin` |
 | auth exits at start: `listen tcp :8081: bind: address already in use` | Locally another process uses 8081: set `INTERNAL_ADDR=:8091` |
 | `port-forward` fails for 8081 | The pod still runs an image without the internal listener: check the tag and `k -n mycloud-dev rollout status deploy/auth` |
-| `/api/whoami` returns `404` through Traefik | api still runs an image without the route (check the tag), or the Ingress `api-protected` is missing: `k -n mycloud-dev get ingress` |
+| `/api/deployments/_whoami` returns `404` through Traefik | deploy-api runs an image from before M7 PR 6 (check the tag), or its Ingress is missing: `k -n mycloud-dev get ingress` (the old `api` and its `/api/whoami` were removed in M7 PR 6) |
 | Every `/api/*` request returns `500` or `404` after the merge | Traefik can't find the Middleware: names must be `mycloud-<env>-forwardauth@kubernetescrd`; `k -n mycloud-dev get middleware`, `k -n kube-system logs deploy/traefik | grep -i middleware` |
 | `/api/*` in qa/prod gives `500` | auth there is older than M4 PR 1 and has no `:8081/verify`: promote auth |
 | Pods become `0/1 Ready` after the policies | Probes blocked: the node must reach the pods. Check `k -n mycloud-dev describe pod <pod>`; as a quick fix remove `baseline-dev` and tell the policies about the node IPs |

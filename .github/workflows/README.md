@@ -5,7 +5,7 @@ GitHub Actions pipelines.
 - `backend.yml` – on push/PR:
   - **test**: `gofmt` check, `go vet`, `go test -race` with a Postgres service container.
   - **validate-manifests**: renders Kustomize apps and Helm charts (`helm lint` + `helm template`), validates them with `kubeconform`, and fails if any rendered manifest is a `kind: Secret` (secrets come from Vault through `ExternalSecret`s).
-  - **build**: *matrix* over `api`, `auth`, `deployer` and `deploy-api`, builds and pushes `ghcr.io/<owner>/mycloud-<service>:sha-<commit>` with Buildx and a GHA layer cache.
+  - **build**: *matrix* over `auth`, `deployer` and `deploy-api`, builds and pushes `ghcr.io/<owner>/mycloud-<service>:sha-<commit>` with Buildx and a GHA layer cache.
   - **deploy-dev**: bumps the image tag in the dev overlay/values with `yq`/`kustomize edit`, commits `[skip ci]` via a deploy key; Argo CD then syncs.
 - `tenant-charts.yml` – releases of the tenant charts (M7 PR 4b):
   - **version** (PR): a change in `deploy/charts/tenant-base` or `tenant-app` must bump `deploy/charts/TENANT_CHARTS_VERSION`, and its tag must still be free.

@@ -166,3 +166,15 @@ func TestFollower(t *testing.T) {
 		t.Fatal("lock not released after the follower stopped")
 	}
 }
+
+// TestWhoami echoes the identity ForwardAuth attached, and needs one.
+func TestWhoami(t *testing.T) {
+	h, _, _ := newTestAPI(t)
+	rec := call(h, mo, http.MethodGet, "/api/deployments/_whoami", "")
+	if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), `"name":"mohedine"`) || rec.Header().Get("Cache-Control") != "no-store" {
+		t.Fatalf("%d %s %v", rec.Code, rec.Body, rec.Header())
+	}
+	if rec := call(h, user{}, http.MethodGet, "/api/deployments/_whoami", ""); rec.Code != http.StatusUnauthorized {
+		t.Fatalf("without identity: %d", rec.Code)
+	}
+}

@@ -296,7 +296,7 @@ for both. The build is the long part (clone, `npm ci`), so it's the one users wa
 Done when grpcurl on `WatchStatus` shows pending → building → starting → running during a deploy, and deleted
 after a delete. Steps: [Troubleshooting/deployer.md](../Troubleshooting/deployer.md#6-m7-pr-5a-live-status-watchstatus).
 
-## PR 5b: live status for users
+## PR 5b: live status for users ✅
 
 ```mermaid
 flowchart LR
@@ -328,3 +328,28 @@ flowchart LR
 Done when `curl -sN …/events?until=final` shows a deploy from pending to running as it happens, the list shows
 `running` afterwards without anyone watching, and the dashboard row fills. Steps:
 [Troubleshooting/deploy-api.md](../Troubleshooting/deploy-api.md#3b-live-status-m7-pr-5b).
+
+## PR 6: cleanup, the old api is gone
+
+The first hello-world service `api` (M0–M4: `/version` and `/api/whoami`) has no job left: auth, deploy-api and the
+deployer cover every route. Removed:
+
+| What | Where |
+|---|---|
+| Code | `backend/cmd/api` |
+| Manifests (Deployment, Service, both Ingresses, ServiceMonitor, NetworkPolicy, dev/qa/prod overlays) | `deploy/apps/api` → the ApplicationSet `mycloud` deletes `api-dev`, `api-qa`, `api-prod` and their objects |
+| CI image | `backend.yml` matrix: `auth`, `deployer`, `deploy-api`; the Dockerfile's default `SERVICE` is `auth` |
+| Database access | `api` no longer in the db NetworkPolicy |
+| Logs and dashboard | Alloy turns `level` into a label for `auth`, `deploy-api`, `deployer` (was `auth`, `api`); the log panels follow |
+
+`/api/whoami` (shows the identity ForwardAuth attached) moves to deploy-api as **`/api/deployments/_whoami`**,
+under deploy-api's existing route, so no new Ingress path is needed. The docs that used it (`auth_service.md`,
+`rate_limiting.md`) now use it or `/api/auth/version`.
+
+Left on purpose: the CNPG bootstrap database `app` and its Secret `db-app` (CNPG creates them with the cluster;
+nothing uses them now), and the image `mycloud-api` in GHCR (delete it there by hand if you like). Without the
+`api` Ingress `/` on `cloud[-dev].mohedine.dev`, the bare host answers Traefik's `404` until a frontend takes it.
+
+Done when `api-*` Applications and every `api` object are gone in all environments, all other apps stay Synced and
+Healthy, and `/api/deployments/_whoami` answers through Traefik. Steps:
+[Troubleshooting/deploy-api.md](../Troubleshooting/deploy-api.md#5-m7-pr-6-the-old-api-is-gone).

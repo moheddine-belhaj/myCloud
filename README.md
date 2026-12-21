@@ -142,8 +142,9 @@ All three environments run in the same cluster, each in its own namespace:
 
 ```
 push to main ─► test (go vet, go test -race)
-             ─► build image ghcr.io/moheddine-belhaj/mycloud-api:sha-<commit>
-             ─► commit the new tag to deploy/apps/api/overlays/dev
+             ─► build images ghcr.io/moheddine-belhaj/mycloud-<service>:sha-<commit>
+                (auth, deploy-api, deployer)
+             ─► commit the new tags to deploy/services/<service>/dev/values.yaml
              ─► Argo CD syncs mycloud-dev
 
 Actions ▸ promote ▸ qa    ─► copy dev's tag to the qa overlay   ─► Argo CD syncs mycloud-qa
@@ -160,18 +161,19 @@ Requires Go 1.26+ (and Docker for the container build).
 ```bash
 cd backend
 go test -race ./...
-go run ./cmd/api              # listens on :8080 (override with ADDR)
+go run ./cmd/deployer         # gRPC on :9000, validates only outside the cluster
+DATABASE_URL=postgres://… go run ./cmd/deploy-api   # :8080, see Troubleshooting/local_test.md
 
 curl localhost:8080/healthz   # {"status":"ok"}
-curl localhost:8080/version   # {"version":"dev"}
+curl localhost:8080/api/deployments/_version
 ```
 
 With Docker:
 
 ```bash
 cd backend
-docker build --build-arg VERSION=local -t mycloud-api:local .
-docker run --rm -p 8080:8080 mycloud-api:local
+docker build --build-arg VERSION=local --build-arg SERVICE=deploy-api -t mycloud-deploy-api:local .
+docker run --rm -p 8080:8080 -e DATABASE_URL=postgres://… mycloud-deploy-api:local
 ```
 
 ## Roadmap

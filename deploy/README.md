@@ -2,7 +2,7 @@
 
 Everything Kubernetes, applied by Argo CD (nothing is applied by hand).
 
-- `apps/` – Kustomize apps (base + per-env overlays): `api` (hello-world API) and `postgres` (CNPG cluster + roles).
+- `apps/` – Kustomize apps (base + per-env overlays): `postgres` (CNPG cluster + roles), `baseline` (default-deny), `ghcr-pull`. The first hello-world `api` was removed in M7 PR 6.
 - `charts/` – our Helm charts: `service` (generic, for Go services) and `redis`.
 - `services/` – values files per service/env that feed the chart (e.g. `auth`).
 - `data/` – values files per data service/env for their own chart (e.g. `redis`).

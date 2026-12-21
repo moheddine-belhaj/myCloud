@@ -10,7 +10,7 @@ MyCloud alert rules for Prometheus (M5 PR 4). They add to the kube-prometheus-st
 
 | Alert | Fires when | For | Severity |
 |---|---|---|---|
-| `MyCloudTargetDown` | a target in `mycloud-*` (auth, api, db) can't be scraped | 5 m | critical |
+| `MyCloudTargetDown` | a target in `mycloud-*` (auth, deploy-api, deployer, db) can't be scraped | 5 m | critical |
 | `MyCloudHighErrorRate` | more than 5 % of a service's requests are 5xx, with at least 3 requests per minute | 10 m | warning |
 | `MyCloudSlowRequests` | p95 latency of a service above 2 s (probes and `/events` streams excluded) | 15 m | warning |
 | `MyCloudLoginLockoutSpike` | more than 10 lockouts in 15 minutes in one environment (password guessing) | – | warning |

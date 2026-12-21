@@ -35,6 +35,7 @@ All under `/api/deployments`, all behind ForwardAuth (`identity.Require`), and t
 | `DELETE /api/deployments/{name}` | `202 {"app", "status":"deleting"}` once the deployer accepted it |
 | `GET /api/deployments/_schema` | the spec's JSON Schema (`application/schema+json`) |
 | `GET /api/deployments/_version` | `{"service":"deploy-api","version":…}` |
+| `GET /api/deployments/_whoami` | the identity ForwardAuth attached (`userId`, `role`, `name`): shows that strip-identity and forwardauth work. Was `/api/whoami` in the old `api` service (removed in M7 PR 6) |
 
 `_schema` and `_version` start with `_`, which no app name can, so they never hide an app.
 
