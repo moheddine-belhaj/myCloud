@@ -26,6 +26,7 @@ import (
 	"github.com/moheddine-belhaj/mycloud/backend/internal/grpcserver"
 	"github.com/moheddine-belhaj/mycloud/backend/internal/identity"
 	"github.com/moheddine-belhaj/mycloud/backend/internal/testdb"
+	"github.com/moheddine-belhaj/mycloud/backend/internal/vault"
 )
 
 // recordingKube stands in for the Kubernetes API: it keeps the paths it was asked to apply.
@@ -40,6 +41,34 @@ func (k *recordingKube) Apply(_ context.Context, path string, _ any, _ string) e
 // Delete does nothing.
 func (k *recordingKube) Delete(context.Context, string) error { return nil }
 
+// memSecrets stands in for Vault: it keeps names and versions only.
+type memSecrets struct{ names map[string][]string }
+
+// Metadata answers what was stored.
+func (m *memSecrets) Metadata(_ context.Context, path string) (*vault.Metadata, error) {
+	if m.names[path] == nil {
+		return nil, nil
+	}
+	return &vault.Metadata{CurrentVersion: 1, Names: m.names[path]}, nil
+}
+
+// Write accepts the values without keeping them.
+func (m *memSecrets) Write(context.Context, string, map[string]string, bool) (int, error) {
+	return 1, nil
+}
+
+// SetNames keeps the names.
+func (m *memSecrets) SetNames(_ context.Context, path string, names []string, _ int) error {
+	m.names[path] = names
+	return nil
+}
+
+// Destroy forgets the entry.
+func (m *memSecrets) Destroy(_ context.Context, path string) error {
+	delete(m.names, path)
+	return nil
+}
+
 // TestEndToEndWithRealDeployer runs deploy-api against the real deployer (dev environment) over
 // in-memory gRPC, with a recording Kubernetes API: the deployer validates again, writes both
 // Applications and answers the dev URL, which deploy-api stores and shows.
@@ -49,7 +78,8 @@ func TestEndToEndWithRealDeployer(t *testing.T) {
 	cfg := deployer.DefaultConfig
 	cfg.Env = "dev"
 	k := &recordingKube{}
-	deployerv1.RegisterDeployerServiceServer(srv, deployer.New(cfg, k))
+	sec := &memSecrets{names: map[string][]string{}}
+	deployerv1.RegisterDeployerServiceServer(srv, deployer.New(cfg, k, sec))
 	lis := bufconn.Listen(1 << 20)
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
@@ -68,14 +98,19 @@ func TestEndToEndWithRealDeployer(t *testing.T) {
 	}
 	h := newMux(deployapi.NewHandler(deployapi.NewService(pool, client), "test"))
 
+	uid := uuid.NewString()
+	post := func(body string) *httptest.ResponseRecorder {
+		r := httptest.NewRequest(http.MethodPost, "/api/deployments", strings.NewReader(body))
+		r.Header.Set("Content-Type", "application/json")
+		r.Header.Set(identity.HeaderUserID, uid)
+		r.Header.Set(identity.HeaderUserRole, identity.RoleUser)
+		r.Header.Set(identity.HeaderUserName, "mohedine")
+		rec := httptest.NewRecorder()
+		h.ServeHTTP(rec, r)
+		return rec
+	}
 	spec, _ := os.ReadFile("../../internal/deployspec/testdata/valid/demo.json")
-	r := httptest.NewRequest(http.MethodPost, "/api/deployments", strings.NewReader(`{"spec":`+string(spec)+`}`))
-	r.Header.Set("Content-Type", "application/json")
-	r.Header.Set(identity.HeaderUserID, uuid.NewString())
-	r.Header.Set(identity.HeaderUserRole, identity.RoleUser)
-	r.Header.Set(identity.HeaderUserName, "mohedine")
-	rec := httptest.NewRecorder()
-	h.ServeHTTP(rec, r)
+	rec := post(`{"spec":` + string(spec) + `}`)
 	if rec.Code != http.StatusAccepted || !strings.Contains(rec.Body.String(), `"url":"https://demo-mohedine-dev.mohedine.dev"`) {
 		t.Fatalf("deploy through the real deployer = %d %s, want 202 with the dev URL", rec.Code, rec.Body)
 	}
@@ -84,6 +119,17 @@ func TestEndToEndWithRealDeployer(t *testing.T) {
 	}
 	if n := testutil.CollectAndCount(reg, "mycloud_deploy_api_deployer_calls_total"); n != 1 {
 		t.Fatalf("%d call metric series, want 1", n)
+	}
+
+	shop := `{"spec":{"version":1,"name":"shop","services":[{"id":"api","type":"node","repo":"https://github.com/a/b","secrets":["STRIPE_KEY"]}]}`
+	if rec := post(shop + `}`); rec.Code != http.StatusUnprocessableEntity || !strings.Contains(rec.Body.String(), `"secrets.STRIPE_KEY"`) {
+		t.Fatalf("first deploy without the secret = %d %s, want 422 naming secrets.STRIPE_KEY", rec.Code, rec.Body)
+	}
+	if rec := post(shop + `,"secrets":{"STRIPE_KEY":"sk_test_only"}}`); rec.Code != http.StatusAccepted || strings.Contains(rec.Body.String(), "sk_test_only") {
+		t.Fatalf("deploy with the secret = %d %s, want 202 without the value", rec.Code, rec.Body)
+	}
+	if rec := post(shop + `}`); rec.Code != http.StatusAccepted {
+		t.Fatalf("redeploy with the stored secret = %d %s, want 202", rec.Code, rec.Body)
 	}
 }
 

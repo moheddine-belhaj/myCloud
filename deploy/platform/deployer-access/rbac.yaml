@@ -25,3 +25,20 @@ subjects:
   - kind: ServiceAccount
     name: deployer
     namespace: mycloud-dev
+---
+# Vault checks the deployer's token by sending it to the API server (TokenReview) with that same
+# token, so no long-lived reviewer token is stored in Vault (the same setup as ESO in
+# deploy/platform/secret-store). system:auth-delegator only allows creating TokenReviews and
+# SubjectAccessReviews: asking "is this token valid?", nothing else (M7 PR 4b).
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRoleBinding
+metadata:
+  name: mycloud-deployer-vault-tokenreview
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: ClusterRole
+  name: system:auth-delegator
+subjects:
+  - kind: ServiceAccount
+    name: deployer
+    namespace: mycloud-dev

@@ -3,3 +3,4 @@ kind: Kustomization
 resources:
   - auth-delegator.yaml
   - cluster-secret-store.yaml
+  - cluster-secret-store-tenants.yaml

@@ -21,7 +21,12 @@ start:
 
 port: 3000                 # the app must listen on process.env.PORT
 
-env: {}                    # plain environment variables (no secrets: those come in M7 through Vault)
+env: {}                    # plain environment variables, visible in the Application; secrets go below
+
+# Secret environment variables (M7 PR 4b): names only. The deployer writes the values to Vault at
+# tenants/<env|prod>/<user>/<app>; an ExternalSecret copies them into the Secret "secrets".
+secrets: []
+secretsVersion: 0          # Vault entry version, set by the deployer: a change re-syncs and restarts
 
 # Postgres block (CloudNativePG): one instance, 1 GiB. The version maps to an exact image in the chart.
 database:

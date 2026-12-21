@@ -164,12 +164,12 @@ func (h *Handler) fail(w http.ResponseWriter, r *http.Request, err error) {
 	}
 }
 
-// deployerFailed answers a deployer problem: not built yet, unreachable, or something else.
+// deployerFailed answers a deployer problem: a feature it doesn't have yet, unreachable, or something else.
 func (h *Handler) deployerFailed(w http.ResponseWriter, r *http.Request, e *DeployerError) {
 	slog.WarnContext(r.Context(), "deployer call failed", "code", e.Code.String(), "msg", e.Message)
 	switch e.Code {
 	case codes.Unimplemented:
-		writeError(w, http.StatusNotImplemented, "not_implemented", "Not available yet: apps with secrets can be deployed after M7 PR 4b.")
+		writeError(w, http.StatusNotImplemented, "not_implemented", "This is not available yet.")
 	case codes.Unavailable, codes.DeadlineExceeded:
 		writeError(w, http.StatusServiceUnavailable, "deployer_unavailable", "The deployer is not reachable. Try again in a minute.")
 	default:

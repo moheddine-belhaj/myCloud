@@ -157,6 +157,40 @@
         "maxLength": 1024
       }
     },
+    "secrets": {
+      "type": "array",
+      "maxItems": 20,
+      "uniqueItems": true,
+      "description": "Names of secret environment variables; the values come from Vault through an ExternalSecret (M7 PR 4b).",
+      "items": {
+        "pattern": "^[A-Z_][A-Z0-9_]{0,63}$",
+        "allOf": [
+          {
+            "not": {
+              "enum": [
+                "PORT",
+                "NODE_ENV",
+                "HOME",
+                "PATH",
+                "NODE_OPTIONS",
+                "DATABASE_URL"
+              ]
+            }
+          },
+          {
+            "not": {
+              "pattern": "^(NPM_CONFIG_|KUBERNETES_)"
+            }
+          }
+        ],
+        "type": "string"
+      }
+    },
+    "secretsVersion": {
+      "type": "integer",
+      "minimum": 0,
+      "description": "Version of the tenant's Vault entry, set by the deployer: a new one re-syncs the secrets and restarts the pod."
+    },
     "revision": {
       "type": "string",
       "pattern": "^[A-Za-z0-9._-]{1,40}$"

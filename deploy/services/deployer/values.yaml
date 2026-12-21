@@ -22,11 +22,14 @@ serviceAccount:
   automountToken: true
 
 # Where tenants go. TENANT_ENV ("" = prod, dev, qa) is set per environment; the charts come from
-# this repo at TENANT_CHART_REVISION (main until M7 PR 4b pins a release tag).
+# this repo at TENANT_CHART_REVISION: main here, a tenant-charts-vX.Y.Z tag per environment
+# (written by CI, M7 PR 4b). Secret values go to Vault with the ServiceAccount (Kubernetes auth,
+# role VAULT_ROLE, one per environment: it can write tenants/<env>/* and read no value).
 env:
   ARGOCD_NAMESPACE: argocd
   TENANT_REPO_URL: https://github.com/moheddine-belhaj/myCloud.git
   TENANT_CHART_REVISION: main
+  VAULT_ADDR: https://vault.mohedine.dev:8200
 
 networkPolicy:
   enabled: true

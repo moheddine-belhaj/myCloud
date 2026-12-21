@@ -18,12 +18,13 @@ import (
 	deployerv1 "github.com/moheddine-belhaj/mycloud/backend/gen/mycloud/deployer/v1"
 	"github.com/moheddine-belhaj/mycloud/backend/internal/grpcserver"
 	"github.com/moheddine-belhaj/mycloud/backend/internal/metrics"
+	"github.com/moheddine-belhaj/mycloud/backend/internal/vault"
 )
 
 // dial starts the real server on an in-memory listener and returns a client connection.
 func dial(t *testing.T, cfg config) *grpc.ClientConn {
 	t.Helper()
-	srv, hs := newServer(cfg, metrics.New("test"), nil)
+	srv, hs := newServer(cfg, metrics.New("test"), nil, nil)
 	lis := bufconn.Listen(1 << 20)
 	ctx, cancel := context.WithCancel(context.Background())
 	done := make(chan error, 1)
@@ -99,10 +100,26 @@ func TestLoadConfig(t *testing.T) {
 	if err != nil || cfg.tenants.Env != "dev" || cfg.tenants.ArgoNamespace != "gitops" || cfg.tenants.ChartRevision != "tenant-charts-v1" {
 		t.Fatalf("tenant settings: %+v %v", cfg.tenants, err)
 	}
-	for k, v := range map[string]string{"GRPC_REFLECTION": "maybe", "TENANT_ENV": "prod"} {
+	env = map[string]string{"VAULT_ADDR": "https://vault.example:8200", "VAULT_ROLE": "deployer-dev"}
+	cfg, err = loadConfig(func(k string) string { return env[k] })
+	if err != nil || cfg.vault.Role != "deployer-dev" || cfg.vault.JWTFile != saTokenFile {
+		t.Fatalf("vault settings: %+v %v", cfg.vault, err)
+	}
+	if vaultClient(cfg.vault, false) != nil || vaultClient(vault.Config{}, true) != nil || vaultClient(cfg.vault, true) == nil {
+		t.Fatal("vault client only in a pod with VAULT_ADDR")
+	}
+	for k, v := range map[string]string{"GRPC_REFLECTION": "maybe", "TENANT_ENV": "prod", "VAULT_ADDR": "https://vault.example:8200"} {
 		if _, err := loadConfig(func(name string) string { return map[string]string{k: v}[name] }); err == nil {
 			t.Errorf("accepted %s=%s", k, v)
 		}
+	}
+}
+
+// TestVaultAddrMustBeHTTPS refuses a plain-HTTP Vault: the ServiceAccount token would travel in clear.
+func TestVaultAddrMustBeHTTPS(t *testing.T) {
+	env := map[string]string{"VAULT_ADDR": "http://vault.example:8200", "VAULT_ROLE": "deployer-dev"}
+	if _, err := loadConfig(func(k string) string { return env[k] }); err == nil {
+		t.Fatal("accepted http://")
 	}
 }
 

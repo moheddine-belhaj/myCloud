@@ -15,4 +15,5 @@ app.kubernetes.io/managed-by: {{ .Release.Service }}
 helm.sh/chart: {{ printf "%s-%s" .Chart.Name .Chart.Version }}
 mycloud.dev/tenant-user: {{ .Values.user }}
 mycloud.dev/tenant-app: {{ .Values.app }}
+mycloud.dev/tenant-env: {{ .Values.environment | default "prod" }}
 {{- end -}}

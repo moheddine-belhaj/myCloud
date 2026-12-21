@@ -1,7 +1,7 @@
 // Package deployer implements the gRPC DeployerService (proto/mycloud/deployer/v1). Every request
 // is validated in full (InvalidArgument with field violations); Apply and Delete then write or
-// remove the tenant's two Argo CD Applications (M7 PR 4a). Secrets arrive in PR 4b and
-// WatchStatus in PR 5. See README.md.
+// remove the tenant's secret values in Vault (M7 PR 4b) and its two Argo CD Applications (PR 4a).
+// WatchStatus comes in PR 5. See README.md.
 package deployer
 
 import (
@@ -19,10 +19,14 @@ import (
 	deployerv1 "github.com/moheddine-belhaj/mycloud/backend/gen/mycloud/deployer/v1"
 	"github.com/moheddine-belhaj/mycloud/backend/internal/deployspec"
 	"github.com/moheddine-belhaj/mycloud/backend/internal/kube"
+	"github.com/moheddine-belhaj/mycloud/backend/internal/vault"
 )
 
 // maxSecretValue caps one secret value; Vault and env vars don't need more.
 const maxSecretValue = 4096
+
+// maxSecretVersions is how many versions of a tenant's Vault entry Vault keeps.
+const maxSecretVersions = 5
 
 // Kube is the part of the Kubernetes API the deployer uses; *kube.Client in a pod, a fake in tests.
 type Kube interface {
@@ -30,32 +34,43 @@ type Kube interface {
 	Delete(ctx context.Context, path string) error
 }
 
+// Secrets is the part of Vault the deployer uses; *vault.Client in a pod, a fake in tests. It
+// can write and delete tenant entries, never read a value back.
+type Secrets interface {
+	Metadata(ctx context.Context, path string) (*vault.Metadata, error)
+	Write(ctx context.Context, path string, values map[string]string, exists bool) (int, error)
+	SetNames(ctx context.Context, path string, names []string, maxVersions int) error
+	Destroy(ctx context.Context, path string) error
+}
+
 // Server is the DeployerService. The embedded Unimplemented server answers methods added to the
 // proto later until they are written here.
 type Server struct {
 	deployerv1.UnimplementedDeployerServiceServer
-	cfg  Config
-	kube Kube
+	cfg     Config
+	kube    Kube
+	secrets Secrets
 }
 
 // New returns the service for cfg. With a nil kube (outside a cluster) requests are still
-// validated, then answered with FailedPrecondition.
-func New(cfg Config, kube Kube) *Server {
-	return &Server{cfg: cfg, kube: kube}
+// validated, then answered with FailedPrecondition; with nil secrets, so are apps with secrets.
+func New(cfg Config, kube Kube, secrets Secrets) *Server {
+	return &Server{cfg: cfg, kube: kube, secrets: secrets}
 }
 
-// Apply validates the request and server-side applies the tenant's Applications: base first
-// (namespace, quota, policies), then the app, which Argo CD retries until base has synced.
+// Apply validates the request, stores secret values in Vault, then server-side applies the
+// tenant's Applications: base first (namespace, quota, policies), then the app, which Argo CD
+// retries until base has synced.
 func (s *Server) Apply(ctx context.Context, req *deployerv1.ApplyRequest) (*deployerv1.ApplyResponse, error) {
 	rel, err := CheckApply(req, s.cfg.Env)
 	if err != nil {
 		return nil, err
 	}
-	if len(rel.Secrets) > 0 || len(req.GetSecrets()) > 0 {
-		return nil, status.Error(codes.Unimplemented, "secrets: validated, storing them in Vault arrives in M7 PR 4b")
-	}
 	if s.kube == nil {
 		return nil, status.Error(codes.FailedPrecondition, "no Kubernetes access: the deployer is not running in a pod")
+	}
+	if err := s.storeSecrets(ctx, rel, req.GetSecrets()); err != nil {
+		return nil, err
 	}
 	base, app := s.cfg.applications(rel)
 	for _, obj := range []map[string]any{base, app} {
@@ -69,8 +84,63 @@ func (s *Server) Apply(ctx context.Context, req *deployerv1.ApplyRequest) (*depl
 	if rel.App.Public {
 		resp.Url = "https://" + deployspec.Host(user, name, s.cfg.Env)
 	}
-	slog.InfoContext(ctx, "applied", "user", user, "app", name, "env", s.cfg.Env, "revision", resp.Revision, "namespace", resp.Namespace)
+	slog.InfoContext(ctx, "applied", "user", user, "app", name, "env", s.cfg.Env, "revision", resp.Revision,
+		"namespace", resp.Namespace, "secrets", len(rel.App.Secrets), "secrets_version", rel.App.SecretsVersion)
 	return resp, nil
+}
+
+// storeSecrets writes the values sent with this deploy to the tenant's Vault entry, merged with
+// what is stored, and puts the entry's version into the chart values. A name the spec lists needs
+// a value either now or from an earlier deploy; the stored names come from the entry's metadata,
+// so no value is ever read back.
+func (s *Server) storeSecrets(ctx context.Context, rel *deployspec.Release, given map[string]string) error {
+	names := rel.App.Secrets
+	if len(names) == 0 {
+		return nil
+	}
+	if s.secrets == nil {
+		return status.Error(codes.FailedPrecondition, "no Vault access: VAULT_ADDR is not set")
+	}
+	path := deployspec.SecretPath(rel.App.User, rel.App.App, s.cfg.Env)
+	md, err := s.secrets.Metadata(ctx, path)
+	if err != nil {
+		return vaultError("read secret metadata", err)
+	}
+	stored := map[string]bool{}
+	version := 0
+	if md != nil {
+		version = md.CurrentVersion
+		for _, n := range md.Names {
+			stored[n] = true
+		}
+	}
+	var v []*errdetails.BadRequest_FieldViolation
+	for _, n := range names {
+		if _, sent := given[n]; !sent && !stored[n] {
+			v = append(v, violation("secrets."+n, "no value stored yet: send it with this deploy"))
+		}
+	}
+	if len(v) > 0 {
+		return invalid(v)
+	}
+	if len(given) > 0 {
+		if version, err = s.secrets.Write(ctx, path, given, md != nil); err != nil {
+			return vaultError("write secrets", err)
+		}
+		for n := range given {
+			stored[n] = true
+		}
+		all := make([]string, 0, len(stored))
+		for n := range stored {
+			all = append(all, n)
+		}
+		slices.Sort(all)
+		if err := s.secrets.SetNames(ctx, path, all, maxSecretVersions); err != nil {
+			return vaultError("record secret names", err)
+		}
+	}
+	rel.App.SecretsVersion = version
+	return nil
 }
 
 // Delete validates the app reference and deletes the app Application, then base. Argo CD's
@@ -87,6 +157,11 @@ func (s *Server) Delete(ctx context.Context, req *deployerv1.DeleteRequest) (*de
 	for _, n := range []string{appName, baseName} {
 		if err := s.kube.Delete(ctx, s.cfg.applicationPath(n)); err != nil {
 			return nil, kubeError("delete Application "+n, err)
+		}
+	}
+	if s.secrets != nil {
+		if err := s.secrets.Destroy(ctx, deployspec.SecretPath(user, name, s.cfg.Env)); err != nil {
+			return nil, vaultError("delete secrets", err)
 		}
 	}
 	slog.InfoContext(ctx, "deleted", "user", user, "app", name, "env", s.cfg.Env)
@@ -120,6 +195,25 @@ func kubeError(what string, err error) error {
 		code = codes.Unavailable
 	}
 	return status.Errorf(code, "%s: %s", what, se.Error())
+}
+
+// vaultError maps a Vault failure like kubeError: PermissionDenied when the policy refused,
+// Unavailable when Vault is sealed, overloaded or unreachable.
+func vaultError(what string, err error) error {
+	var ve *vault.Error
+	if !errors.As(err, &ve) {
+		return status.Errorf(codes.Unavailable, "%s: %v", what, err)
+	}
+	code := codes.Internal
+	switch {
+	case ve.Code == http.StatusForbidden:
+		code = codes.PermissionDenied
+	case ve.Code == http.StatusNotFound:
+		code = codes.FailedPrecondition
+	case ve.Code == http.StatusTooManyRequests || ve.Code >= 500:
+		code = codes.Unavailable
+	}
+	return status.Errorf(code, "%s: %s", what, ve.Error())
 }
 
 // CheckApply validates a whole Apply request and returns the chart values it becomes in env. The

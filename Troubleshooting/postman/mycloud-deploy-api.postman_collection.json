@@ -1,0 +1,1653 @@
+{
+  "info": {
+    "_postman_id": "5475abbb-213c-434e-a2c3-772696193fed",
+    "name": "MyCloud deploy-api (M7)",
+    "description": "End-to-end test of deploy-api and the deployer in dev, through a port-forward to Traefik:\n\n    k -n kube-system port-forward svc/traefik 8000:80\n\nSet email, password (and totpCode right before the run if your account has 2FA) as Current values, then Run collection. Use the Postman desktop app: the web version can't set the Host header. Steps and expected results: Troubleshooting/deployer.md sections 4 and 5.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "item": [
+    {
+      "name": "1. Login",
+      "description": "Logs in through Traefik like the browser would. Session token is kept in sessionToken; the cookie jar is off (the cookie is Secure and Postman talks plain HTTP to the port-forward).",
+      "item": [
+        {
+          "name": "Login (email + password)",
+          "protocolProfileBehavior": {
+            "disableCookies": true,
+            "followRedirects": false
+          },
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Host",
+                "value": "{{host}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/auth/login",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "auth",
+                "login"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\"email\":\"{{email}}\",\"password\":\"{{password}}\"}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.collectionVariables.unset('sessionToken');",
+                  "pm.collectionVariables.unset('mfaToken');",
+                  "const run = Date.now();",
+                  "pm.collectionVariables.set('greeting1', 'Hello from Vault ' + run);",
+                  "pm.collectionVariables.set('greeting2', 'Changed in Vault ' + run);",
+                  "if (!pm.variables.get('email') || !pm.variables.get('password')) {",
+                  "  throw new Error('Set email and password (Collection → Variables, Current value)');",
+                  "}"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const cookie = (name) => {",
+                  "  for (const h of pm.response.headers.all()) {",
+                  "    if (h.key.toLowerCase() !== 'set-cookie') continue;",
+                  "    const m = h.value.match(new RegExp('^' + name + '=([^;]*)'));",
+                  "    if (m) return m[1];",
+                  "  }",
+                  "  return '';",
+                  "};",
+                  "",
+                  "pm.test('login accepted (204, or 200 when 2FA is on)', () => pm.expect(pm.response.code).to.be.oneOf([200, 204]));",
+                  "if (pm.response.code === 204) {",
+                  "  pm.collectionVariables.set('sessionToken', cookie('__Host-session'));",
+                  "  pm.test('session cookie received', () => pm.expect(pm.collectionVariables.get('sessionToken')).to.not.be.empty);",
+                  "} else if (pm.response.code === 200) {",
+                  "  pm.test('2FA step required', () => pm.expect(pm.response.json().mfaRequired).to.be.true);",
+                  "  pm.collectionVariables.set('mfaToken', cookie('__Host-mfa'));",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Login (2FA code, skipped without 2FA)",
+          "protocolProfileBehavior": {
+            "disableCookies": true,
+            "followRedirects": false
+          },
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Host",
+                "value": "{{host}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Cookie",
+                "value": "__Host-mfa={{mfaToken}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/auth/login/totp",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "auth",
+                "login",
+                "totp"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\"code\":\"{{code}}\"}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if (pm.collectionVariables.get('sessionToken')) {",
+                  "  pm.execution.skipRequest();",
+                  "}",
+                  "const secret = (pm.variables.get('totpSecret') || '').replace(/\\s|=/g, '').toUpperCase();",
+                  "let code = pm.variables.get('totpCode') || '';",
+                  "if (secret) {",
+                  "  const CryptoJS = require('crypto-js');",
+                  "  const alphabet = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ234567';",
+                  "  let bits = '';",
+                  "  for (const c of secret) {",
+                  "    const v = alphabet.indexOf(c);",
+                  "    if (v < 0) throw new Error('totpSecret is not base32');",
+                  "    bits += v.toString(2).padStart(5, '0');",
+                  "  }",
+                  "  let keyHex = '';",
+                  "  for (let i = 0; i + 8 <= bits.length; i += 8) keyHex += parseInt(bits.substr(i, 8), 2).toString(16).padStart(2, '0');",
+                  "  const counter = Math.floor(Date.now() / 1000 / 30).toString(16).padStart(16, '0');",
+                  "  const mac = CryptoJS.HmacSHA1(CryptoJS.enc.Hex.parse(counter), CryptoJS.enc.Hex.parse(keyHex)).toString();",
+                  "  const off = parseInt(mac.slice(-1), 16);",
+                  "  code = String((parseInt(mac.substr(off * 2, 8), 16) & 0x7fffffff) % 1000000).padStart(6, '0');",
+                  "}",
+                  "if (!pm.collectionVariables.get('sessionToken') && !code) {",
+                  "  throw new Error('2FA is on: set totpCode (the 6 digits from your app) right before running, or totpSecret');",
+                  "}",
+                  "pm.variables.set('code', code);"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const cookie = (name) => {",
+                  "  for (const h of pm.response.headers.all()) {",
+                  "    if (h.key.toLowerCase() !== 'set-cookie') continue;",
+                  "    const m = h.value.match(new RegExp('^' + name + '=([^;]*)'));",
+                  "    if (m) return m[1];",
+                  "  }",
+                  "  return '';",
+                  "};",
+                  "",
+                  "pm.test('code accepted (204)', () => pm.response.to.have.status(204));",
+                  "pm.collectionVariables.set('sessionToken', cookie('__Host-session'));",
+                  "pm.collectionVariables.unset('mfaToken');",
+                  "pm.collectionVariables.unset('totpCode');"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Me: account has a username",
+          "protocolProfileBehavior": {
+            "disableCookies": true,
+            "followRedirects": false
+          },
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Host",
+                "value": "{{host}}"
+              },
+              {
+                "key": "Cookie",
+                "value": "__Host-session={{sessionToken}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/auth/me",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "auth",
+                "me"
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('200', () => pm.response.to.have.status(200));",
+                  "const me = pm.response.json();",
+                  "pm.test('account has a username (else: auth set-username)', () => pm.expect(me.username, 'username').to.be.a('string').and.not.empty);",
+                  "pm.collectionVariables.set('user', me.username || '');"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "2. deploy-api basics",
+      "description": "Version, schema, list, and that a request without a session is refused by ForwardAuth.",
+      "item": [
+        {
+          "name": "Version",
+          "protocolProfileBehavior": {
+            "disableCookies": true,
+            "followRedirects": false
+          },
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Host",
+                "value": "{{host}}"
+              },
+              {
+                "key": "Cookie",
+                "value": "__Host-session={{sessionToken}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/deployments/_version",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "deployments",
+                "_version"
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('200 deploy-api', () => { pm.response.to.have.status(200); pm.expect(pm.response.json().service).to.eql('deploy-api'); });",
+                  "console.log('deploy-api version', pm.response.json().version);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Schema",
+          "protocolProfileBehavior": {
+            "disableCookies": true,
+            "followRedirects": false
+          },
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Host",
+                "value": "{{host}}"
+              },
+              {
+                "key": "Cookie",
+                "value": "__Host-session={{sessionToken}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/deployments/_schema",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "deployments",
+                "_schema"
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('spec v1 schema', () => { pm.response.to.have.status(200); pm.expect(pm.response.json().title).to.eql('MyCloud deployment spec v1'); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "List without a session → 401",
+          "protocolProfileBehavior": {
+            "disableCookies": true,
+            "followRedirects": false
+          },
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Host",
+                "value": "{{host}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/deployments",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "deployments"
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('401 from auth (ForwardAuth)', () => pm.response.to.have.status(401));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "List",
+          "protocolProfileBehavior": {
+            "disableCookies": true,
+            "followRedirects": false
+          },
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Host",
+                "value": "{{host}}"
+              },
+              {
+                "key": "Cookie",
+                "value": "__Host-session={{sessionToken}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/deployments",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "deployments"
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('200 with apps', () => { pm.response.to.have.status(200); pm.expect(pm.response.json().apps).to.be.an('array'); });",
+                  "const demo = pm.response.json().apps.find(a => a.app === 'demo');",
+                  "pm.collectionVariables.set('startRevision', demo ? demo.revision : 0);",
+                  "if (demo) console.log('demo already exists (revision ' + demo.revision + '): this run redeploys it');"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "3. Validation (nothing is deployed)",
+      "description": "Refused before anything reaches the cluster.",
+      "item": [
+        {
+          "name": "Invalid spec (port 80) → 422 with fields",
+          "protocolProfileBehavior": {
+            "disableCookies": true,
+            "followRedirects": false
+          },
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Host",
+                "value": "{{host}}"
+              },
+              {
+                "key": "Cookie",
+                "value": "__Host-session={{sessionToken}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/deployments",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "deployments"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"spec\": {\n    \"version\": 1,\n    \"name\": \"demo\",\n    \"services\": [\n      {\n        \"id\": \"web\",\n        \"type\": \"node\",\n        \"repo\": \"https://github.com/a/b\",\n        \"port\": 80\n      }\n    ]\n  }\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('422 invalid_spec', () => { pm.response.to.have.status(422); pm.expect(pm.response.json().error).to.eql('invalid_spec'); });",
+                  "pm.test('names the field', () => pm.expect(pm.response.json().fields.map(f => f.path)).to.include('spec.services[0].port'));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "No spec → 422",
+          "protocolProfileBehavior": {
+            "disableCookies": true,
+            "followRedirects": false
+          },
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Host",
+                "value": "{{host}}"
+              },
+              {
+                "key": "Cookie",
+                "value": "__Host-session={{sessionToken}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/deployments",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "deployments"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('422 spec required', () => { pm.response.to.have.status(422); pm.expect(pm.response.json().fields[0].path).to.eql('spec'); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Unknown field → 400",
+          "protocolProfileBehavior": {
+            "disableCookies": true,
+            "followRedirects": false
+          },
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Host",
+                "value": "{{host}}"
+              },
+              {
+                "key": "Cookie",
+                "value": "__Host-session={{sessionToken}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/deployments",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "deployments"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"spec\": {\n    \"version\": 1,\n    \"name\": \"demo\",\n    \"services\": [\n      {\n        \"id\": \"web\",\n        \"type\": \"node\",\n        \"runtime\": \"24\",\n        \"repo\": \"https://github.com/moheddine-belhaj/myCloud.git\",\n        \"ref\": \"main\",\n        \"path\": \"examples/demo-node-app\",\n        \"env\": {\n          \"GREETING\": \"Hello from MyCloud\"\n        }\n      },\n      {\n        \"id\": \"db\",\n        \"type\": \"postgres\",\n        \"version\": \"18\"\n      }\n    ],\n    \"wires\": [\n      {\n        \"from\": \"web\",\n        \"to\": \"db\"\n      }\n    ]\n  },\n  \"owner\": \"someoneelse\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('400 invalid_json (the owner comes from the session, never from the body)', () => { pm.response.to.have.status(400); pm.expect(pm.response.json().error).to.eql('invalid_json'); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Wrong content type → 415",
+          "protocolProfileBehavior": {
+            "disableCookies": true,
+            "followRedirects": false
+          },
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Host",
+                "value": "{{host}}"
+              },
+              {
+                "key": "Cookie",
+                "value": "__Host-session={{sessionToken}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "text/plain"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/deployments",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "deployments"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\"spec\": {\"version\": 1, \"name\": \"demo\", \"services\": [{\"id\": \"web\", \"type\": \"node\", \"runtime\": \"24\", \"repo\": \"https://github.com/moheddine-belhaj/myCloud.git\", \"ref\": \"main\", \"path\": \"examples/demo-node-app\", \"env\": {\"GREETING\": \"Hello from MyCloud\"}}, {\"id\": \"db\", \"type\": \"postgres\", \"version\": \"18\"}], \"wires\": [{\"from\": \"web\", \"to\": \"db\"}]}}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('415', () => pm.response.to.have.status(415));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Secret without a value → 422",
+          "protocolProfileBehavior": {
+            "disableCookies": true,
+            "followRedirects": false
+          },
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Host",
+                "value": "{{host}}"
+              },
+              {
+                "key": "Cookie",
+                "value": "__Host-session={{sessionToken}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/deployments",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "deployments"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"spec\": {\n    \"version\": 1,\n    \"name\": \"probe\",\n    \"services\": [\n      {\n        \"id\": \"web\",\n        \"type\": \"node\",\n        \"repo\": \"https://github.com/a/b\",\n        \"secrets\": [\n          \"TOKEN\"\n        ]\n      }\n    ]\n  }\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('422 names the secret', () => {",
+                  "  pm.response.to.have.status(422);",
+                  "  pm.expect(pm.response.json().fields.map(f => f.path)).to.include('secrets.TOKEN');",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Value for a secret the spec doesn't list → 422",
+          "protocolProfileBehavior": {
+            "disableCookies": true,
+            "followRedirects": false
+          },
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Host",
+                "value": "{{host}}"
+              },
+              {
+                "key": "Cookie",
+                "value": "__Host-session={{sessionToken}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/deployments",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "deployments"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"spec\": {\n    \"version\": 1,\n    \"name\": \"probe\",\n    \"services\": [\n      {\n        \"id\": \"web\",\n        \"type\": \"node\",\n        \"repo\": \"https://github.com/a/b\",\n        \"secrets\": [\n          \"TOKEN\"\n        ]\n      }\n    ]\n  },\n  \"secrets\": {\n    \"TOKEN\": \"x\",\n    \"OTHER\": \"y\"\n  }\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('422 secrets.OTHER', () => {",
+                  "  pm.response.to.have.status(422);",
+                  "  pm.expect(pm.response.json().fields.map(f => f.path)).to.include('secrets.OTHER');",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Refused app holds no slot → 404",
+          "protocolProfileBehavior": {
+            "disableCookies": true,
+            "followRedirects": false
+          },
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Host",
+                "value": "{{host}}"
+              },
+              {
+                "key": "Cookie",
+                "value": "__Host-session={{sessionToken}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/deployments/probe",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "deployments",
+                "probe"
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('404: a first deploy that failed is removed', () => pm.response.to.have.status(404));"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "4. Deploy for real (PR 4a, 4b)",
+      "description": "The deployer stores GREETING in Vault, writes base-dev-<user>-demo and app-dev-<user>-demo; Argo CD builds and starts the app, and ESO puts the secret into the pod. The page shows GREETING, so the whole path Vault → ExternalSecret → pod is checked. The wait requests retry every 15 s and only work in the Collection Runner.",
+      "item": [
+        {
+          "name": "Deploy demo with a secret → 202 applied",
+          "protocolProfileBehavior": {
+            "disableCookies": true,
+            "followRedirects": false
+          },
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Host",
+                "value": "{{host}}"
+              },
+              {
+                "key": "Cookie",
+                "value": "__Host-session={{sessionToken}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/deployments",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "deployments"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"spec\": {\n    \"version\": 1,\n    \"name\": \"demo\",\n    \"services\": [\n      {\n        \"id\": \"web\",\n        \"type\": \"node\",\n        \"runtime\": \"24\",\n        \"repo\": \"https://github.com/moheddine-belhaj/myCloud.git\",\n        \"ref\": \"main\",\n        \"path\": \"examples/demo-node-app\",\n        \"secrets\": [\n          \"GREETING\"\n        ]\n      },\n      {\n        \"id\": \"db\",\n        \"type\": \"postgres\",\n        \"version\": \"18\"\n      }\n    ],\n    \"wires\": [\n      {\n        \"from\": \"web\",\n        \"to\": \"db\"\n      }\n    ]\n  },\n  \"secrets\": {\n    \"GREETING\": \"{{greeting1}}\"\n  }\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const d = pm.response.json();",
+                  "pm.test('202', () => pm.response.to.have.status(202));",
+                  "pm.test('status applied', () => pm.expect(d.status, d.statusMessage).to.eql('applied'));",
+                  "pm.test('dev URL from the deployer', () => pm.expect(d.url).to.eql('https://demo-' + pm.collectionVariables.get('user') + '-dev.mohedine.dev'));",
+                  "pm.test('next revision', () => pm.expect(d.revision).to.eql(Number(pm.collectionVariables.get('startRevision')) + 1));",
+                  "pm.test('the secret value is not echoed', () => pm.expect(pm.response.text()).to.not.include(pm.collectionVariables.get('greeting1')));",
+                  "pm.collectionVariables.set('appUrl', d.url);",
+                  "pm.collectionVariables.set('revision', d.revision);",
+                  "pm.collectionVariables.set('appHost', (d.url || '').replace('https://', ''));",
+                  "pm.collectionVariables.set('pod', '');"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Get demo: no secret value in the stored spec",
+          "protocolProfileBehavior": {
+            "disableCookies": true,
+            "followRedirects": false
+          },
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Host",
+                "value": "{{host}}"
+              },
+              {
+                "key": "Cookie",
+                "value": "__Host-session={{sessionToken}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/deployments/demo",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "deployments",
+                "demo"
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const d = pm.response.json();",
+                  "pm.test('200 applied, same URL (stored)', () => {",
+                  "  pm.response.to.have.status(200);",
+                  "  pm.expect(d.status).to.eql('applied');",
+                  "  pm.expect(d.url).to.eql(pm.collectionVariables.get('appUrl'));",
+                  "});",
+                  "pm.test('spec lists the name only', () => {",
+                  "  pm.expect(d.spec.services[0].secrets).to.eql(['GREETING']);",
+                  "  pm.expect(pm.response.text()).to.not.include(pm.collectionVariables.get('greeting1'));",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "List shows demo with its URL",
+          "protocolProfileBehavior": {
+            "disableCookies": true,
+            "followRedirects": false
+          },
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Host",
+                "value": "{{host}}"
+              },
+              {
+                "key": "Cookie",
+                "value": "__Host-session={{sessionToken}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/deployments",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "deployments"
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const demo = pm.response.json().apps.find(a => a.app === 'demo');",
+                  "pm.test('demo listed', () => pm.expect(demo).to.exist);",
+                  "pm.test('URL in the list', () => pm.expect(demo.url).to.eql(pm.collectionVariables.get('appUrl')));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Wait: page shows the secret (up to 10 min)",
+          "protocolProfileBehavior": {
+            "disableCookies": true,
+            "followRedirects": false
+          },
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Host",
+                "value": "{{appHost}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": []
+            }
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const tries = Number(pm.collectionVariables.get('tries_' + pm.info.requestId) || 0);",
+                  "if (tries > 0) setTimeout(() => {}, 15000);"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const html = pm.response.text();",
+                  "const pod = (html.match(/<td>Pod<\\/td><td><code>([^<]+)<\\/code>/) || [])[1] || '';",
+                  "",
+                  "const key = 'tries_' + pm.info.requestId;",
+                  "const tries = Number(pm.collectionVariables.get(key) || 0);",
+                  "const max = Number(pm.variables.get('waitTries') || 40);",
+                  "const ok = pm.response.code === 200 && html.includes(pm.collectionVariables.get('greeting1'));",
+                  "if (ok) {",
+                  "  pm.collectionVariables.unset(key);",
+                  "  pm.test('page shows the secret from Vault (after ' + tries * 15 + ' s)', () => pm.expect(ok).to.be.true);",
+                  "} else if (tries < max) {",
+                  "  pm.collectionVariables.set(key, tries + 1);",
+                  "  console.log('page shows the secret from Vault: not yet (' + pm.response.code + '), try ' + (tries + 1) + '/' + max);",
+                  "  pm.execution.setNextRequest(pm.info.requestName);",
+                  "} else {",
+                  "  pm.collectionVariables.unset(key);",
+                  "  pm.test('page shows the secret from Vault within ' + max * 15 + ' s', () => pm.expect.fail('still ' + pm.response.code + ': check k -n argocd get applications -l mycloud.dev/managed-by=deployer'));",
+                  "}",
+                  "",
+                  "if (pm.response.code === 200 && html.includes(pm.collectionVariables.get('greeting1'))) pm.collectionVariables.set('pod', pod);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Demo /healthz",
+          "protocolProfileBehavior": {
+            "disableCookies": true,
+            "followRedirects": false
+          },
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Host",
+                "value": "{{appHost}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/healthz",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "healthz"
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('{\"status\":\"ok\"}', () => { pm.response.to.have.status(200); pm.expect(pm.response.json().status).to.eql('ok'); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Redeploy without the value → stored one is kept",
+          "protocolProfileBehavior": {
+            "disableCookies": true,
+            "followRedirects": false
+          },
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Host",
+                "value": "{{host}}"
+              },
+              {
+                "key": "Cookie",
+                "value": "__Host-session={{sessionToken}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/deployments",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "deployments"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"spec\": {\n    \"version\": 1,\n    \"name\": \"demo\",\n    \"services\": [\n      {\n        \"id\": \"web\",\n        \"type\": \"node\",\n        \"runtime\": \"24\",\n        \"repo\": \"https://github.com/moheddine-belhaj/myCloud.git\",\n        \"ref\": \"main\",\n        \"path\": \"examples/demo-node-app\",\n        \"secrets\": [\n          \"GREETING\"\n        ]\n      },\n      {\n        \"id\": \"db\",\n        \"type\": \"postgres\",\n        \"version\": \"18\"\n      }\n    ],\n    \"wires\": [\n      {\n        \"from\": \"web\",\n        \"to\": \"db\"\n      }\n    ]\n  }\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const d = pm.response.json();",
+                  "pm.test('202 applied', () => { pm.response.to.have.status(202); pm.expect(d.status).to.eql('applied'); });",
+                  "pm.test('revision + 1', () => pm.expect(d.revision).to.eql(Number(pm.collectionVariables.get('revision')) + 1));",
+                  "pm.collectionVariables.set('revision', d.revision);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Wait: new pod, same secret",
+          "protocolProfileBehavior": {
+            "disableCookies": true,
+            "followRedirects": false
+          },
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Host",
+                "value": "{{appHost}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": []
+            }
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const tries = Number(pm.collectionVariables.get('tries_' + pm.info.requestId) || 0);",
+                  "if (tries > 0) setTimeout(() => {}, 15000);"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const html = pm.response.text();",
+                  "const pod = (html.match(/<td>Pod<\\/td><td><code>([^<]+)<\\/code>/) || [])[1] || '';",
+                  "",
+                  "const key = 'tries_' + pm.info.requestId;",
+                  "const tries = Number(pm.collectionVariables.get(key) || 0);",
+                  "const max = Number(pm.variables.get('waitTries') || 40);",
+                  "const ok = pm.response.code === 200 && html.includes(pm.collectionVariables.get('greeting1')) && pod !== '' && pod !== pm.collectionVariables.get('pod');",
+                  "if (ok) {",
+                  "  pm.collectionVariables.unset(key);",
+                  "  pm.test('page shows the secret from Vault in a new pod (after ' + tries * 15 + ' s)', () => pm.expect(ok).to.be.true);",
+                  "} else if (tries < max) {",
+                  "  pm.collectionVariables.set(key, tries + 1);",
+                  "  console.log('page shows the secret from Vault in a new pod: not yet (' + pm.response.code + '), try ' + (tries + 1) + '/' + max);",
+                  "  pm.execution.setNextRequest(pm.info.requestName);",
+                  "} else {",
+                  "  pm.collectionVariables.unset(key);",
+                  "  pm.test('page shows the secret from Vault in a new pod within ' + max * 15 + ' s', () => pm.expect.fail('still ' + pm.response.code + ': check k -n argocd get applications -l mycloud.dev/managed-by=deployer'));",
+                  "}",
+                  "",
+                  "if (pm.response.code === 200 && html.includes(pm.collectionVariables.get('greeting1')) && pod !== '' && pod !== pm.collectionVariables.get('pod')) pm.collectionVariables.set('pod', pod);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Change the secret",
+          "protocolProfileBehavior": {
+            "disableCookies": true,
+            "followRedirects": false
+          },
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Host",
+                "value": "{{host}}"
+              },
+              {
+                "key": "Cookie",
+                "value": "__Host-session={{sessionToken}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/deployments",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "deployments"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"spec\": {\n    \"version\": 1,\n    \"name\": \"demo\",\n    \"services\": [\n      {\n        \"id\": \"web\",\n        \"type\": \"node\",\n        \"runtime\": \"24\",\n        \"repo\": \"https://github.com/moheddine-belhaj/myCloud.git\",\n        \"ref\": \"main\",\n        \"path\": \"examples/demo-node-app\",\n        \"secrets\": [\n          \"GREETING\"\n        ]\n      },\n      {\n        \"id\": \"db\",\n        \"type\": \"postgres\",\n        \"version\": \"18\"\n      }\n    ],\n    \"wires\": [\n      {\n        \"from\": \"web\",\n        \"to\": \"db\"\n      }\n    ]\n  },\n  \"secrets\": {\n    \"GREETING\": \"{{greeting2}}\"\n  }\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const d = pm.response.json();",
+                  "pm.test('202 applied', () => { pm.response.to.have.status(202); pm.expect(d.status).to.eql('applied'); });",
+                  "pm.collectionVariables.set('revision', d.revision);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Wait: new pod shows the new value",
+          "protocolProfileBehavior": {
+            "disableCookies": true,
+            "followRedirects": false
+          },
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Host",
+                "value": "{{appHost}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": []
+            }
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const tries = Number(pm.collectionVariables.get('tries_' + pm.info.requestId) || 0);",
+                  "if (tries > 0) setTimeout(() => {}, 15000);"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const html = pm.response.text();",
+                  "const pod = (html.match(/<td>Pod<\\/td><td><code>([^<]+)<\\/code>/) || [])[1] || '';",
+                  "",
+                  "const key = 'tries_' + pm.info.requestId;",
+                  "const tries = Number(pm.collectionVariables.get(key) || 0);",
+                  "const max = Number(pm.variables.get('waitTries') || 40);",
+                  "const ok = pm.response.code === 200 && html.includes(pm.collectionVariables.get('greeting2')) && pod !== '' && pod !== pm.collectionVariables.get('pod');",
+                  "if (ok) {",
+                  "  pm.collectionVariables.unset(key);",
+                  "  pm.test('page shows the secret from Vault in a new pod (after ' + tries * 15 + ' s)', () => pm.expect(ok).to.be.true);",
+                  "} else if (tries < max) {",
+                  "  pm.collectionVariables.set(key, tries + 1);",
+                  "  console.log('page shows the secret from Vault in a new pod: not yet (' + pm.response.code + '), try ' + (tries + 1) + '/' + max);",
+                  "  pm.execution.setNextRequest(pm.info.requestName);",
+                  "} else {",
+                  "  pm.collectionVariables.unset(key);",
+                  "  pm.test('page shows the secret from Vault in a new pod within ' + max * 15 + ' s', () => pm.expect.fail('still ' + pm.response.code + ': check k -n argocd get applications -l mycloud.dev/managed-by=deployer'));",
+                  "}",
+                  "",
+                  "if (pm.response.code === 200 && html.includes(pm.collectionVariables.get('greeting2')) && pod !== '' && pod !== pm.collectionVariables.get('pod')) pm.collectionVariables.set('pod', pod);"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "5. Delete",
+      "description": "Removes both Applications; Argo CD's finalizer deletes the namespace.",
+      "item": [
+        {
+          "name": "Delete demo → 202",
+          "protocolProfileBehavior": {
+            "disableCookies": true,
+            "followRedirects": false
+          },
+          "request": {
+            "method": "DELETE",
+            "header": [
+              {
+                "key": "Host",
+                "value": "{{host}}"
+              },
+              {
+                "key": "Cookie",
+                "value": "__Host-session={{sessionToken}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/deployments/demo",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "deployments",
+                "demo"
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('202 deleting', () => { pm.response.to.have.status(202); pm.expect(pm.response.json().status).to.eql('deleting'); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Get demo → 404",
+          "protocolProfileBehavior": {
+            "disableCookies": true,
+            "followRedirects": false
+          },
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Host",
+                "value": "{{host}}"
+              },
+              {
+                "key": "Cookie",
+                "value": "__Host-session={{sessionToken}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/deployments/demo",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "deployments",
+                "demo"
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('404 not_found', () => pm.response.to.have.status(404));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Delete again → 404",
+          "protocolProfileBehavior": {
+            "disableCookies": true,
+            "followRedirects": false
+          },
+          "request": {
+            "method": "DELETE",
+            "header": [
+              {
+                "key": "Host",
+                "value": "{{host}}"
+              },
+              {
+                "key": "Cookie",
+                "value": "__Host-session={{sessionToken}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/deployments/demo",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "deployments",
+                "demo"
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('404 not_found', () => pm.response.to.have.status(404));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Wait: demo page is gone (up to 5 min)",
+          "protocolProfileBehavior": {
+            "disableCookies": true,
+            "followRedirects": false
+          },
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Host",
+                "value": "{{appHost}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": []
+            }
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const tries = Number(pm.collectionVariables.get('tries_' + pm.info.requestId) || 0);",
+                  "if (tries > 0) setTimeout(() => {}, 15000);"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const key = 'tries_' + pm.info.requestId;",
+                  "const tries = Number(pm.collectionVariables.get(key) || 0);",
+                  "const max = Number(pm.variables.get('goneTries') || 40);",
+                  "const ok = pm.response.code === 404;",
+                  "if (ok) {",
+                  "  pm.collectionVariables.unset(key);",
+                  "  pm.test('Traefik has no route any more (after ' + tries * 15 + ' s)', () => pm.expect(ok).to.be.true);",
+                  "} else if (tries < max) {",
+                  "  pm.collectionVariables.set(key, tries + 1);",
+                  "  console.log('Traefik has no route any more: not yet (' + pm.response.code + '), try ' + (tries + 1) + '/' + max);",
+                  "  pm.execution.setNextRequest(pm.info.requestName);",
+                  "} else {",
+                  "  pm.collectionVariables.unset(key);",
+                  "  pm.test('Traefik has no route any more within ' + max * 15 + ' s', () => pm.expect.fail('still ' + pm.response.code + ': check k -n argocd get applications -l mycloud.dev/managed-by=deployer'));",
+                  "}"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "6. Logout",
+      "description": "",
+      "item": [
+        {
+          "name": "Logout → 204",
+          "protocolProfileBehavior": {
+            "disableCookies": true,
+            "followRedirects": false
+          },
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Host",
+                "value": "{{host}}"
+              },
+              {
+                "key": "Cookie",
+                "value": "__Host-session={{sessionToken}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/auth/logout",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "auth",
+                "logout"
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('204', () => pm.response.to.have.status(204));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Old session refused → 401",
+          "protocolProfileBehavior": {
+            "disableCookies": true,
+            "followRedirects": false
+          },
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Host",
+                "value": "{{host}}"
+              },
+              {
+                "key": "Cookie",
+                "value": "__Host-session={{sessionToken}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/deployments",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "deployments"
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('401', () => pm.response.to.have.status(401));",
+                  "pm.collectionVariables.unset('sessionToken');"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "variable": [
+    {
+      "key": "baseUrl",
+      "value": "http://localhost:8000"
+    },
+    {
+      "key": "host",
+      "value": "cloud-dev.mohedine.dev"
+    },
+    {
+      "key": "email",
+      "value": ""
+    },
+    {
+      "key": "password",
+      "value": "",
+      "type": "secret"
+    },
+    {
+      "key": "totpCode",
+      "value": ""
+    },
+    {
+      "key": "totpSecret",
+      "value": "",
+      "type": "secret"
+    },
+    {
+      "key": "waitTries",
+      "value": "40"
+    },
+    {
+      "key": "goneTries",
+      "value": "20"
+    },
+    {
+      "key": "sessionToken",
+      "value": ""
+    },
+    {
+      "key": "mfaToken",
+      "value": ""
+    },
+    {
+      "key": "user",
+      "value": ""
+    },
+    {
+      "key": "startRevision",
+      "value": "0"
+    },
+    {
+      "key": "revision",
+      "value": ""
+    },
+    {
+      "key": "appUrl",
+      "value": ""
+    },
+    {
+      "key": "appHost",
+      "value": ""
+    },
+    {
+      "key": "pod",
+      "value": ""
+    },
+    {
+      "key": "greeting1",
+      "value": ""
+    },
+    {
+      "key": "greeting2",
+      "value": ""
+    }
+  ]
+}

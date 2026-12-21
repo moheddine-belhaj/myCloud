@@ -53,7 +53,7 @@ problem was found here or by the deployer.
 | 409 | `app_limit` | `MAX_APPS_PER_USER` live apps already; redeploying one of them is fine |
 | 413 / 415 | `body_too_large` / `unsupported_media_type` | over 128 KiB / not `application/json` |
 | 422 | `invalid_spec` | the spec or the secrets break a rule (`fields`) |
-| 501 | `not_implemented` | the spec has secrets: the deployer stores them in Vault from M7 PR 4b |
+| 501 | `not_implemented` | the deployer doesn't offer this yet (no route uses it since M7 PR 4b) |
 | 502 | `deployer_error` | the deployer refused for another reason (logged): e.g. `PermissionDenied` from RBAC or the admission policy, `FailedPrecondition` when it has no Kubernetes access |
 | 503 | `deployer_unavailable` | the deployer didn't answer in 10 s after retries |
 

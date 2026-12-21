@@ -2,4 +2,4 @@ apiVersion: v2
 name: tenant-base
 description: Guardrails of one MyCloud tenant app (namespace, quota, limits, network policies, rate limit), owned by the platform
 type: application
-version: 0.2.0
+version: 0.3.0

@@ -78,3 +78,58 @@ spec:
     namespaceSelector:
       matchLabels:
         mycloud.dev/tenant: "true"
+---
+# 3. Secrets only from the tenant's own Vault path (M7 PR 4b): store vault-tenants, and every key
+#    tenants/<env>/<user>/<app> from the namespace's own labels (set by tenant-base). No dataFrom and
+#    no per-item sourceRef, which could point at another store or a generator.
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingAdmissionPolicy
+metadata:
+  name: tenant-external-secrets
+spec:
+  failurePolicy: Fail
+  matchConstraints:
+    resourceRules:
+      - apiGroups: ["external-secrets.io"]
+        apiVersions: ["*"]
+        operations: ["CREATE", "UPDATE"]
+        resources: ["externalsecrets"]
+  variables:
+    - name: labels
+      expression: >-
+        has(namespaceObject.metadata.labels) ? namespaceObject.metadata.labels : {}
+    - name: path
+      expression: >-
+        ('mycloud.dev/tenant-env' in variables.labels && 'mycloud.dev/tenant-user' in variables.labels
+          && 'mycloud.dev/tenant-app' in variables.labels)
+        ? 'tenants/' + variables.labels['mycloud.dev/tenant-env'] + '/' + variables.labels['mycloud.dev/tenant-user']
+          + '/' + variables.labels['mycloud.dev/tenant-app']
+        : ''
+  validations:
+    - expression: variables.path != ''
+      message: the namespace has no tenant-env/user/app labels yet (tenant-base 0.3.0 sets them)
+      reason: Forbidden
+    - expression: >-
+        has(object.spec.secretStoreRef) && has(object.spec.secretStoreRef.kind)
+        && object.spec.secretStoreRef.kind == 'ClusterSecretStore' && object.spec.secretStoreRef.name == 'vault-tenants'
+      message: tenant ExternalSecrets must use the ClusterSecretStore vault-tenants
+      reason: Forbidden
+    - expression: "!has(object.spec.dataFrom)"
+      message: dataFrom is not allowed in a tenant namespace, list each secret under data
+      reason: Forbidden
+    - expression: >-
+        has(object.spec.data) && object.spec.data.all(d, !has(d.sourceRef) && d.remoteRef.key == variables.path)
+      messageExpression: "'every key must be ' + variables.path + ' and no item may set sourceRef'"
+      reason: Forbidden
+---
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingAdmissionPolicyBinding
+metadata:
+  name: tenant-external-secrets
+spec:
+  policyName: tenant-external-secrets
+  validationActions: [Deny]
+  matchResources:
+    namespaceSelector:
+      matchLabels:
+        mycloud.dev/tenant: "true"

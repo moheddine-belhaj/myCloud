@@ -175,30 +175,38 @@
        != (vault_config_k8s_ca_b64.stdout | b64decode | trim)
   changed_when: true
 
-- name: Read the current eso role
-  ansible.builtin.command: vault read -format=json auth/kubernetes/role/{{ vault_config_eso_role }}
+- name: Read the current Kubernetes auth roles
+  ansible.builtin.command: vault read -format=json auth/kubernetes/role/{{ item.name }}
   environment:
     VAULT_ADDR: "{{ vault_addr }}"
-  register: vault_config_eso_now
+  loop: "{{ vault_config_k8s_roles }}"
+  loop_control:
+    label: "{{ item.name }}"
+  register: vault_config_roles_now
   changed_when: false
   failed_when: false
 
-- name: Role for External Secrets Operator (read-only policy, 1 h tokens)
+# One role per ServiceAccount and job: eso (platform secrets), eso-tenants (tenant secrets),
+# deployer-<env> (writes tenant secrets). Each gets exactly one policy.
+- name: Write Kubernetes auth roles that are missing or different
   ansible.builtin.command: >-
-    vault write auth/kubernetes/role/{{ vault_config_eso_role }}
-    bound_service_account_names={{ vault_config_eso_sa_name }}
-    bound_service_account_namespaces={{ vault_config_eso_sa_namespace }}
-    audience={{ vault_config_eso_audience }}
-    token_policies=eso
-    token_ttl={{ vault_config_eso_token_ttl }}
-    token_max_ttl={{ vault_config_eso_token_ttl }}
+    vault write auth/kubernetes/role/{{ item.item.name }}
+    bound_service_account_names={{ item.item.sa_name }}
+    bound_service_account_namespaces={{ item.item.sa_namespace }}
+    audience={{ vault_config_k8s_audience }}
+    token_policies={{ item.item.policy }}
+    token_ttl={{ item.item.token_ttl }}
+    token_max_ttl={{ item.item.token_ttl }}
   environment:
     VAULT_ADDR: "{{ vault_addr }}"
+  loop: "{{ vault_config_roles_now.results }}"
+  loop_control:
+    label: "{{ item.item.name }}"
   when: >-
-    vault_config_eso_now.rc != 0
-    or (vault_config_eso_now.stdout | from_json).data.bound_service_account_names != [vault_config_eso_sa_name]
-    or (vault_config_eso_now.stdout | from_json).data.bound_service_account_namespaces != [vault_config_eso_sa_namespace]
-    or (vault_config_eso_now.stdout | from_json).data.token_policies != ['eso']
-    or (vault_config_eso_now.stdout | from_json).data.token_ttl != vault_config_eso_token_ttl
-    or (vault_config_eso_now.stdout | from_json).data.audience != vault_config_eso_audience
+    item.rc != 0
+    or (item.stdout | from_json).data.bound_service_account_names != [item.item.sa_name]
+    or (item.stdout | from_json).data.bound_service_account_namespaces != [item.item.sa_namespace]
+    or (item.stdout | from_json).data.token_policies != [item.item.policy]
+    or (item.stdout | from_json).data.token_ttl != item.item.token_ttl
+    or (item.stdout | from_json).data.audience != vault_config_k8s_audience
   changed_when: true

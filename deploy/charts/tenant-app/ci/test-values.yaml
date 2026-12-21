@@ -12,3 +12,5 @@ database:
   enabled: true
   version: "18"
   wire: true
+secrets: [API_KEY]
+secretsVersion: 2

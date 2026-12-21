@@ -35,12 +35,25 @@ func Host(user, app, env string) string {
 	return app + "-" + user + "-" + env + "." + Domain
 }
 
+// EnvLabel is the environment as it appears in labels and Vault paths: "prod" for "".
+func EnvLabel(env string) string {
+	if env == "" {
+		return "prod"
+	}
+	return env
+}
+
+// SecretPath is where a tenant's secret values live in Vault's KV engine, the same as the
+// tenant-app chart's helper: tenants/<dev|qa|prod>/<user>/<app>. One entry, one field per secret.
+func SecretPath(user, app, env string) string {
+	return "tenants/" + EnvLabel(env) + "/" + user + "/" + app
+}
+
 // Release is what one spec becomes: the values of both tenant charts for one user's app.
 // The deployer puts them inline into the Applications base-[<env>-]<user>-<app> and app-[<env>-]<user>-<app>.
 type Release struct {
-	Base    BaseValues `json:"base"`
-	App     AppValues  `json:"app"`
-	Secrets []string   `json:"secrets,omitempty"`
+	Base BaseValues `json:"base"`
+	App  AppValues  `json:"app"`
 }
 
 // BaseValues are the tenant-base chart values: only the names; every guardrail is a platform default.
@@ -63,8 +76,13 @@ type AppValues struct {
 	Env         map[string]string `json:"env"`
 	Database    DatabaseValues    `json:"database"`
 	Revision    string            `json:"revision"`
-	Public      bool              `json:"public"`
-	Domain      string            `json:"domain"`
+	// Secrets are names only: the values go to Vault through the deployer, never into values.
+	Secrets []string `json:"secrets"`
+	// SecretsVersion is the Vault entry's version, set by the deployer: a new one re-syncs the
+	// ExternalSecret and restarts the pod with the new values.
+	SecretsVersion int    `json:"secretsVersion"`
+	Public         bool   `json:"public"`
+	Domain         string `json:"domain"`
 }
 
 // SourceValues is where the app's code comes from.
@@ -129,7 +147,7 @@ func Render(s *Spec, user, env, revision string) (*Release, error) {
 			Revision:    revision,
 			Public:      *node.Public,
 			Domain:      Domain,
+			Secrets:     append([]string{}, node.Secrets...),
 		},
-		Secrets: slices.Clone(node.Secrets),
 	}, nil
 }

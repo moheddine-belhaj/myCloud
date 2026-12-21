@@ -1,0 +1,90 @@
+name: tenant-charts
+
+# Releases of the two tenant charts (M7 PR 4b). Tenants run the charts from a tag, never from main:
+# a chart change merged on main can't touch running tenants until the deployer is pointed at the
+# new tag. The version lives in deploy/charts/TENANT_CHARTS_VERSION.
+#   pull request: a change in tenant-base or tenant-app needs a new version, whose tag is still free
+#   push to main: tag tenant-charts-v<version> on that commit, then point the dev deployer at it
+on:
+  push:
+    branches: [main]
+    paths:
+      - "deploy/charts/tenant-base/**"
+      - "deploy/charts/tenant-app/**"
+      - "deploy/charts/TENANT_CHARTS_VERSION"
+      - ".github/workflows/tenant-charts.yml"
+  pull_request:
+    branches: [main]          # no paths filter: the check reports on every PR
+
+concurrency:
+  group: tenant-charts-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  version:
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+      - name: A tenant chart change needs a new release version
+        run: |
+          set -euo pipefail
+          base="origin/${{ github.base_ref }}"
+          changed=$(git diff --name-only "$base"...HEAD -- deploy/charts/tenant-base deploy/charts/tenant-app)
+          if [ -z "$changed" ]; then echo "tenant charts unchanged"; exit 0; fi
+          new=$(tr -d '[:space:]' < deploy/charts/TENANT_CHARTS_VERSION)
+          old=$(git show "$base:deploy/charts/TENANT_CHARTS_VERSION" 2>/dev/null | tr -d '[:space:]' || true)
+          if ! [[ "$new" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo "::error file=deploy/charts/TENANT_CHARTS_VERSION::must be X.Y.Z, is '$new'"; exit 1
+          fi
+          if [ "$new" = "$old" ]; then
+            echo "::error file=deploy/charts/TENANT_CHARTS_VERSION::tenant charts changed, bump the version:"
+            echo "$changed"; exit 1
+          fi
+          if git ls-remote --exit-code --tags origin "refs/tags/tenant-charts-v$new" >/dev/null; then
+            echo "::error file=deploy/charts/TENANT_CHARTS_VERSION::tag tenant-charts-v$new exists already"; exit 1
+          fi
+          echo "release tenant-charts-v$new (was ${old:-none})"
+
+  release:
+    if: github.event_name == 'push'
+    runs-on: ubuntu-latest
+    environment: dev
+    concurrency: gitops-write   # same lock as the image bumps in backend.yml
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: main
+          fetch-depth: 0
+          ssh-key: ${{ secrets.DEPLOY_KEY }}
+      - name: Tag the charts
+        id: tag
+        run: |
+          set -euo pipefail
+          v=$(git show "$GITHUB_SHA:deploy/charts/TENANT_CHARTS_VERSION" | tr -d '[:space:]')
+          tag="tenant-charts-v$v"
+          if git ls-remote --exit-code --tags origin "refs/tags/$tag" >/dev/null; then
+            echo "$tag exists already: nothing to release"
+          else
+            git tag "$tag" "$GITHUB_SHA"
+            git push origin "refs/tags/$tag"
+          fi
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+      - name: Point the dev deployer at the tag
+        env:
+          TAG: ${{ steps.tag.outputs.tag }}
+        run: |
+          set -euo pipefail
+          yq -i '.env.TENANT_CHART_REVISION = strenv(TAG)' deploy/services/deployer/dev/values.yaml
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add deploy/services/deployer/dev/values.yaml
+          git commit -m "deploy(dev): $TAG [skip ci]" || exit 0
+          git pull --rebase origin main
+          git push origin HEAD:main

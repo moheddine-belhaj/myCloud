@@ -25,6 +25,7 @@ func TestRenderDemo(t *testing.T) {
 		Env:      map[string]string{"GREETING": "Hello from MyCloud"},
 		Database: DatabaseValues{Enabled: true, Version: "18", Wire: true},
 		Revision: "2",
+		Secrets:  []string{},
 		Public:   true,
 		Domain:   "mohedine.dev",
 	}
@@ -68,8 +69,8 @@ func TestRenderSecretsAreNamesOnly(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !reflect.DeepEqual(r.Secrets, []string{"STRIPE_KEY", "SESSION_SECRET"}) {
-		t.Fatalf("secrets: %v", r.Secrets)
+	if !reflect.DeepEqual(r.App.Secrets, []string{"STRIPE_KEY", "SESSION_SECRET"}) || r.App.SecretsVersion != 0 {
+		t.Fatalf("secrets: %v", r.App.Secrets)
 	}
 	if _, ok := r.App.Env["STRIPE_KEY"]; ok {
 		t.Fatal("a secret name ended up in env")
@@ -160,6 +161,15 @@ func TestEnvironments(t *testing.T) {
 	for _, c := range cases {
 		if ns, host := Namespace("mohedine", "demo", c.env), Host("mohedine", "demo", c.env); ns != c.ns || host != c.host {
 			t.Errorf("%q: %s %s", c.env, ns, host)
+		}
+	}
+}
+
+// TestSecretPath checks the Vault path per environment; prod is spelled out.
+func TestSecretPath(t *testing.T) {
+	for env, want := range map[string]string{"": "tenants/prod/mohedine/shop", "dev": "tenants/dev/mohedine/shop", "qa": "tenants/qa/mohedine/shop"} {
+		if got := SecretPath("mohedine", "shop", env); got != want {
+			t.Errorf("%q: %s, want %s", env, got, want)
 		}
 	}
 }

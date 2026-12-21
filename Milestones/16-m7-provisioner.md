@@ -29,9 +29,10 @@ sequenceDiagram
 | 3a | Usernames in auth: `users.username`, registration and CLI, `X-User-Name` through ForwardAuth |
 | 3b | `deploy-api`: REST, own database, per-user limits, audit log, gRPC client |
 | 4a | Apply and Delete for real: the two Applications, env prefixes, minimal RBAC, admission policy for the deployer |
-| 4b | Secrets to Vault, pinned chart tags, demo tenant moves to the deployer |
+| 4b | Secrets to Vault (write-only for the deployer), ExternalSecret in the tenant, pinned chart tags |
 | 5 | Live status: `WatchStatus` → SSE, metrics, alerts, Grafana row |
 | 6 | Cleanup: `/api/whoami` moves to deploy-api, the old `api` app is removed |
+| 7 | qa and prod: deploy-api and deployer in every environment, demo tenant moves to the prod deployer, isolation test on a deployer-made tenant |
 
 ## PR 1: deployment spec v1 ✅
 
@@ -167,7 +168,7 @@ Done when: `POST /api/deployments` with the demo spec through Traefik answers `5
 to the deployer works), a bad spec gives `422` with field paths, the audit table has the attempts and
 `mycloud_deploy_api_deployer_calls_total` counts them. Steps: [Troubleshooting/deploy-api.md](../Troubleshooting/deploy-api.md).
 
-## PR 4a: Apply and Delete for real
+## PR 4a: Apply and Delete for real ✅
 
 ```mermaid
 sequenceDiagram
@@ -216,3 +217,47 @@ would be cluster-admin with one step. The policy keeps the deployer to what `app
 Done when: `POST /api/deployments` with the demo spec gives `202` and `https://demo-mohedine-dev.mohedine.dev`
 serves the demo, the dry runs as the deployer are denied where they must be, and `DELETE` removes both
 Applications and the namespace. Steps: [Troubleshooting/deployer.md](../Troubleshooting/deployer.md#4-m7-pr-4a-deploying-for-real).
+
+## PR 4b: secrets and pinned charts
+
+```mermaid
+flowchart LR
+  D[deploy-api] -->|Apply + secret values| P[deployer<br/>SA mycloud-dev/deployer]
+  P -->|role deployer-dev<br/>write, never read| V[(Vault<br/>secret/tenants/dev/user/app)]
+  P -->|Applications: names + version<br/>chart at tenant-charts-vX.Y.Z| A[Argo CD]
+  A --> ES[ExternalSecret secrets<br/>t-dev-user-app]
+  ES -->|store vault-tenants<br/>role eso-tenants, read| V
+  ES --> S[Secret secrets] --> W[pod web: env vars]
+```
+
+1. **Vault, write-only for the deployer**: policy `deployer-dev` (`create`, `update`, `patch` on
+   `secret/data/tenants/dev/*`, metadata only otherwise) and Kubernetes auth role `deployer-dev` for the deployer's
+   ServiceAccount. It can store and delete a tenant's secrets but never read one. Ansible
+   (`infra/ansible/roles/vault_config`) now writes every role from one list, `vault_config_k8s_roles`, with the
+   k3s API audience; the old default `vault` for the `eso` role was wrong and would have broken ESO on the next run.
+2. **`internal/vault`**: login with the ServiceAccount token, metadata, write/merge, record names, destroy. Why no
+   SDK and why no reads: `backend/internal/vault/README.md`.
+3. **Deployer**: one entry per app at `tenants/<env>/<user>/<app>`. Values sent with a deploy are merged in; names
+   the spec lists but that were never stored are `422 secrets.<NAME>`; the chart gets the names and the entry's
+   version. Delete destroys the entry. Vault errors map to gRPC codes like Kubernetes ones. `VAULT_ADDR`,
+   `VAULT_ROLE`; `system:auth-delegator` for the deployer so Vault can check its token.
+4. **Charts**: `tenant-app` 0.4.0 has `secrets` (names, same rules as env) and `secretsVersion`; an ExternalSecret
+   `secrets` (sync wave −1) and one env var per name. A new version re-syncs ESO and restarts the pod.
+   `tenant-base` 0.3.0 labels everything with `mycloud.dev/tenant-env` (`prod`, `dev`, `qa`).
+5. **Tenant isolation for secrets**: a second ClusterSecretStore `vault-tenants` (role `eso-tenants`, read-only on
+   `secret/tenants/*`, only for tenant namespaces), and the admission policy `tenant-external-secrets`: a tenant's
+   ExternalSecret must use that store, no `dataFrom`, no `sourceRef`, and only the key built from its namespace's
+   labels.
+6. **Pinned charts**: `deploy/charts/TENANT_CHARTS_VERSION`; workflow `tenant-charts.yml` checks a chart change
+   comes with a new version, tags `tenant-charts-v<version>` after the merge and writes the tag into the dev
+   deployer's values. Running tenants no longer follow `main`.
+7. **Leftovers from PR 3b/4a**: `tr -d '\n'` in the Vault commands, a "password authentication failed" row with the
+   real checks, the Postman collection in `Troubleshooting/postman/`, the plan with PR 7.
+8. **Tests**: the Vault client against a fake Vault (create, merge, names, destroy, re-login on 403 and before
+   expiry, no value in errors); the deployer with a fake Vault (first deploy, missing value, redeploy keeps,
+   merge, no Vault, error codes, delete); deploy-api end to end with a secret; chart schema and Go rules for secret
+   names; the new admission policy's 11 cases with cel-go; CI refuses bad secret names.
+
+Done when: the demo with `GREETING` as a secret shows it on its page, a redeploy without the value keeps it, a new
+value restarts the pod with it, the deployer can't read it back from Vault, another tenant's path is refused, and
+`DELETE` removes the Vault entry. Steps: [Troubleshooting/deployer.md](../Troubleshooting/deployer.md#5-m7-pr-4b-secrets-and-pinned-charts).

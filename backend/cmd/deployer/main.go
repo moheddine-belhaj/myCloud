@@ -5,13 +5,16 @@ package main
 
 import (
 	"context"
+	"crypto/tls"
 	"errors"
 	"fmt"
 	"log/slog"
 	"net"
+	"net/http"
 	"os"
 	"os/signal"
 	"strconv"
+	"strings"
 	"syscall"
 	"time"
 
@@ -27,6 +30,7 @@ import (
 	"github.com/moheddine-belhaj/mycloud/backend/internal/httpserver"
 	"github.com/moheddine-belhaj/mycloud/backend/internal/kube"
 	"github.com/moheddine-belhaj/mycloud/backend/internal/metrics"
+	"github.com/moheddine-belhaj/mycloud/backend/internal/vault"
 )
 
 // version is overwritten at build time by the linker (Dockerfile).
@@ -40,6 +44,7 @@ type config struct {
 	metricsAddr string
 	reflection  bool
 	tenants     deployer.Config
+	vault       vault.Config
 }
 
 func main() {
@@ -52,8 +57,9 @@ func main() {
 	}
 }
 
-// loadConfig reads GRPC_ADDR, METRICS_ADDR, GRPC_REFLECTION and the tenant settings TENANT_ENV,
-// ARGOCD_NAMESPACE, TENANT_REPO_URL and TENANT_CHART_REVISION, with defaults for local runs.
+// loadConfig reads GRPC_ADDR, METRICS_ADDR, GRPC_REFLECTION, the tenant settings TENANT_ENV,
+// ARGOCD_NAMESPACE, TENANT_REPO_URL and TENANT_CHART_REVISION, and VAULT_ADDR, VAULT_ROLE,
+// VAULT_AUTH_PATH and VAULT_MOUNT, with defaults for local runs.
 func loadConfig(getenv func(string) string) (config, error) {
 	cfg := config{grpcAddr: getenv("GRPC_ADDR"), metricsAddr: getenv("METRICS_ADDR"), tenants: deployer.DefaultConfig}
 	cfg.tenants.Env = getenv("TENANT_ENV")
@@ -68,6 +74,14 @@ func loadConfig(getenv func(string) string) (config, error) {
 		if v := getenv(name); v != "" {
 			*field = v
 		}
+	}
+	cfg.vault = vault.Config{Addr: getenv("VAULT_ADDR"), Role: getenv("VAULT_ROLE"), AuthPath: getenv("VAULT_AUTH_PATH"),
+		Mount: getenv("VAULT_MOUNT"), JWTFile: saTokenFile}
+	if cfg.vault.Addr != "" && cfg.vault.Role == "" {
+		return cfg, errors.New("VAULT_ROLE: required when VAULT_ADDR is set")
+	}
+	if cfg.vault.Addr != "" && !strings.HasPrefix(cfg.vault.Addr, "https://") {
+		return cfg, errors.New("VAULT_ADDR: must be https://")
 	}
 	if cfg.grpcAddr == "" {
 		cfg.grpcAddr = ":9000"
@@ -86,9 +100,9 @@ func loadConfig(getenv func(string) string) (config, error) {
 }
 
 // newServer builds the gRPC server with the DeployerService, health and, if enabled, reflection.
-func newServer(cfg config, reg *metrics.Registry, k deployer.Kube) (*grpc.Server, *health.Server) {
+func newServer(cfg config, reg *metrics.Registry, k deployer.Kube, sec deployer.Secrets) (*grpc.Server, *health.Server) {
 	srv := grpcserver.New(grpcserver.NewMetrics(reg.Registerer()), slog.Default())
-	deployerv1.RegisterDeployerServiceServer(srv, deployer.New(cfg.tenants, k))
+	deployerv1.RegisterDeployerServiceServer(srv, deployer.New(cfg.tenants, k, sec))
 	hs := health.NewServer()
 	healthpb.RegisterHealthServer(srv, hs)
 	hs.SetServingStatus(deployerv1.DeployerService_ServiceDesc.ServiceName, healthpb.HealthCheckResponse_SERVING)
@@ -112,8 +126,9 @@ func run(ctx context.Context, getenv func(string) string) error {
 	if err != nil {
 		return err
 	}
+	sec := vaultClient(cfg.vault, k != nil)
 	reg := metrics.New(version)
-	srv, hs := newServer(cfg, reg, k)
+	srv, hs := newServer(cfg, reg, k, sec)
 	ctx, cancel := context.WithCancel(ctx)
 	defer cancel()
 	errc := make(chan error, 2)
@@ -124,7 +139,8 @@ func run(ctx context.Context, getenv func(string) string) error {
 		errc <- httpserver.Run(ctx, reg.Server(cfg.metricsAddr), shutdownTimeout)
 	}()
 	slog.Info("listening", "grpc_addr", cfg.grpcAddr, "metrics_addr", cfg.metricsAddr, "reflection", cfg.reflection,
-		"tenant_env", cfg.tenants.Env, "argocd_namespace", cfg.tenants.ArgoNamespace, "chart_revision", cfg.tenants.ChartRevision, "version", version)
+		"tenant_env", cfg.tenants.Env, "argocd_namespace", cfg.tenants.ArgoNamespace, "chart_revision", cfg.tenants.ChartRevision,
+		"vault_role", cfg.vault.Role, "version", version)
 	first := <-errc
 	cancel()
 	second := <-errc
@@ -143,4 +159,20 @@ func kubeClient(getenv func(string) string) (deployer.Kube, error) {
 		return nil, fmt.Errorf("kubernetes client (is the ServiceAccount token mounted?): %w", err)
 	}
 	return c, nil
+}
+
+// saTokenFile is the pod's ServiceAccount token, also used to log in to Vault.
+const saTokenFile = "/var/run/secrets/kubernetes.io/serviceaccount/token"
+
+// vaultClient logs in to Vault with the ServiceAccount (Kubernetes auth). Without VAULT_ADDR, or
+// outside a pod, apps with secrets answer FailedPrecondition; apps without secrets still deploy.
+func vaultClient(cfg vault.Config, inPod bool) deployer.Secrets {
+	if cfg.Addr == "" || !inPod {
+		slog.Warn("no Vault access: apps with secrets answer FailedPrecondition", "vault_addr", cfg.Addr, "in_pod", inPod)
+		return nil
+	}
+	hc := &http.Client{Timeout: 10 * time.Second, Transport: &http.Transport{
+		TLSClientConfig: &tls.Config{MinVersion: tls.VersionTLS12}, ForceAttemptHTTP2: true, IdleConnTimeout: 90 * time.Second,
+	}}
+	return vault.New(cfg, hc)
 }
