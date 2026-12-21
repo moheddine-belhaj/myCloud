@@ -1,11 +1,12 @@
 // Package deployer implements the gRPC DeployerService (proto/mycloud/deployer/v1). Every request
 // is validated in full (InvalidArgument with field violations); Apply and Delete then write or
-// remove the tenant's secret values in Vault (M7 PR 4b) and its two Argo CD Applications (PR 4a).
-// WatchStatus comes in PR 5. See README.md.
+// remove the tenant's secret values in Vault (M7 PR 4b) and its two Argo CD Applications (PR 4a);
+// WatchStatus streams the app's phase (PR 5a, status.go). See README.md.
 package deployer
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"log/slog"
@@ -32,6 +33,8 @@ const maxSecretVersions = 5
 type Kube interface {
 	Apply(ctx context.Context, path string, obj any, fieldManager string) error
 	Delete(ctx context.Context, path string) error
+	List(ctx context.Context, path, labelSelector string) ([]json.RawMessage, string, error)
+	Watch(ctx context.Context, path, labelSelector, resourceVersion string, fn func(kube.Event) error) error
 }
 
 // Secrets is the part of Vault the deployer uses; *vault.Client in a pod, a fake in tests. It
@@ -166,14 +169,6 @@ func (s *Server) Delete(ctx context.Context, req *deployerv1.DeleteRequest) (*de
 	}
 	slog.InfoContext(ctx, "deleted", "user", user, "app", name, "env", s.cfg.Env)
 	return &deployerv1.DeleteResponse{}, nil
-}
-
-// WatchStatus validates the app reference; streaming comes in PR 5.
-func (s *Server) WatchStatus(req *deployerv1.WatchStatusRequest, _ deployerv1.DeployerService_WatchStatusServer) error {
-	if err := checkRef(req.GetApp()); err != nil {
-		return err
-	}
-	return status.Error(codes.Unimplemented, "WatchStatus: validated, streaming arrives in M7 PR 5")
 }
 
 // kubeError maps a Kubernetes API failure onto a gRPC code deploy-api can act on: Unavailable is

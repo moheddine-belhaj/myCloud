@@ -72,7 +72,7 @@ k -n mycloud-dev logs deploy/deployer | grep listening # "tenant_env":"dev","arg
 AS=--as=system:serviceaccount:mycloud-dev:deployer
 k auth can-i patch  applications.argoproj.io -n argocd $AS   # yes
 k auth can-i delete applications.argoproj.io -n argocd $AS   # yes
-k auth can-i get    applications.argoproj.io -n argocd $AS   # no (WatchStatus adds it in PR 5)
+k auth can-i get    applications.argoproj.io -n argocd $AS   # no before PR 5a, yes after (WatchStatus)
 k auth can-i create applications.argoproj.io -n mycloud-dev $AS   # no
 k auth can-i get secrets -n argocd $AS                       # no
 k auth can-i create deployments -n t-mohedine-demo $AS       # no: only Argo CD deploys into tenants
@@ -263,3 +263,62 @@ vault kv metadata get secret/tenants/dev/mohedine/demo                          
 | Old value after changing a secret | The pod didn't restart | The pod annotation `mycloud.dev/secrets-version` must have changed: `k -n t-… get deploy web -o jsonpath='{.spec.template.metadata.annotations}'` |
 | Application `ComparisonError … unable to resolve 'tenant-charts-v…'` | The tag doesn't exist (CI failed, or pushed by hand without the tag) | `git ls-remote --tags origin`; re-run the `tenant-charts` workflow |
 | PR check `tenant-charts / version` fails | A tenant chart changed without a new `TENANT_CHARTS_VERSION`, or the tag exists | Bump `deploy/charts/TENANT_CHARTS_VERSION` |
+
+## 6. M7 PR 5a: live status (WatchStatus)
+
+### Before the merge
+
+`tenant-base` 0.4.0 adds a RoleBinding to every tenant namespace. The project `tenant-system` must allow it
+**before** that chart syncs, or every base sync fails with `RoleBinding is not permitted in project`:
+
+```bash
+k apply -f deploy/argocd/tenants.yaml
+k -n argocd get appproject tenant-system -o jsonpath='{.spec.namespaceResourceWhitelist[*].kind}'; echo   # … Middleware RoleBinding
+```
+
+### After the merge
+
+```bash
+git fetch --tags && git tag -l 'tenant-charts-v*'                  # … tenant-charts-v1.1.0
+k get clusterrole mycloud-deployer-tenant-reader
+AS=--as=system:serviceaccount:mycloud-dev:deployer
+k auth can-i watch applications.argoproj.io -n argocd $AS          # yes
+k auth can-i list pods -n kube-system $AS                          # no: never platform pods
+```
+
+### Watch a deploy live
+
+Two terminals. In the first, the deployer's gRPC port and the stream (reflection is on in dev):
+
+```bash
+k -n mycloud-dev port-forward svc/deployer 9000:9000 &
+grpcurl -plaintext -d '{"app":{"user":"mohedine","app":"demo"}}' \
+  localhost:9000 mycloud.deployer.v1.DeployerService/WatchStatus
+```
+
+In the second, deploy the demo through deploy-api (`Troubleshooting/deploy-api.md` §3, or Postman folder 4). The
+first terminal should print, one message each:
+
+| Phase | Message |
+|---|---|
+| `PHASE_DELETED` | not deployed (before the deploy) |
+| `PHASE_PENDING` | preparing the namespace → waiting for the pod |
+| `PHASE_BUILDING` | cloning the repo and installing dependencies |
+| `PHASE_STARTING` | starting (or waiting for its secrets) |
+| `PHASE_RUNNING` | running |
+
+Then delete the app: `PHASE_PENDING` "deleting" (the app Application is gone, base not yet) and `PHASE_DELETED`.
+Afterwards: `k -n t-dev-mohedine-demo get rolebinding mycloud-deployer-read` exists while the app runs.
+
+To see a failure, deploy a spec whose `build.script` doesn't exist in the repo: `PHASE_FAILED` "the build exited
+with code 1, retrying".
+
+### Problems
+
+| Symptom | Cause | Fix |
+|---|---|---|
+| base Application `SyncFailed`: `resource rbac.authorization.k8s.io:RoleBinding is not permitted in project tenant-system` | `tenants.yaml` not re-applied | `k apply -f deploy/argocd/tenants.yaml`, then Sync the base Application |
+| Stream shows `STARTING`/`RUNNING` but never `BUILDING`; deployer log `list pods … 403` | The tenant runs chart release < 1.1.0 (no RoleBinding), so the deployer falls back to Argo CD's view | Redeploy the app: the Applications then use the new tag |
+| grpcurl: `FailedPrecondition … no Kubernetes access` | Deployer running outside a pod | Expected locally |
+| Stream ends after 30 minutes | By design: the caller reconnects | deploy-api does this in PR 5b |
+| `FAILED` "the platform could not apply this revision" | Argo CD gave up syncing (after its retries) | The real reason is on the Application: `k -n argocd get application app-dev-<user>-<app> -o jsonpath='{.status.operationState.message}'` |

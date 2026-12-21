@@ -115,7 +115,7 @@ func TestDeleteAndWatchValidateRef(t *testing.T) {
 	if err := s.WatchStatus(&deployerv1.WatchStatusRequest{App: &deployerv1.AppRef{User: "Mo", App: "demo"}}, nil); !fields(t, err)["app.user"] {
 		t.Fatal("bad user accepted")
 	}
-	if err := s.WatchStatus(&deployerv1.WatchStatusRequest{App: &deployerv1.AppRef{User: "mohedine", App: "demo"}}, nil); status.Code(err) != codes.Unimplemented {
-		t.Fatalf("want Unimplemented, got %v", err)
+	if err := s.WatchStatus(&deployerv1.WatchStatusRequest{App: &deployerv1.AppRef{User: "mohedine", App: "demo"}}, nil); status.Code(err) != codes.FailedPrecondition {
+		t.Fatalf("without Kubernetes: want FailedPrecondition, got %v", err)
 	}
 }

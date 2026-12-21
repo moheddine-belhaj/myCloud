@@ -43,6 +43,16 @@ func (f *fakeKube) Delete(_ context.Context, path string) error {
 	return f.fail[path]
 }
 
+// List is not used by Apply and Delete.
+func (f *fakeKube) List(context.Context, string, string) ([]json.RawMessage, string, error) {
+	return nil, "", nil
+}
+
+// Watch is not used by Apply and Delete.
+func (f *fakeKube) Watch(context.Context, string, string, string, func(kube.Event) error) error {
+	return nil
+}
+
 // get walks a decoded object.
 func get(t *testing.T, obj map[string]any, path ...string) any {
 	t.Helper()

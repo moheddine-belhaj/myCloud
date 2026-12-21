@@ -8,11 +8,13 @@ over plain HTTPS with the pod's ServiceAccount. About 150 lines instead of clien
 | `InCluster()` | API server from `KUBERNETES_SERVICE_HOST`/`PORT`, CA from `/var/run/secrets/kubernetes.io/serviceaccount/ca.crt`, TLS ≥ 1.2, 15 s timeout |
 | `Apply(ctx, path, obj, fieldManager)` | `PATCH <path>?fieldManager=…&force=true`, `Content-Type: application/apply-patch+yaml` (JSON is valid YAML). Creates the object or updates the fields this manager owns |
 | `Delete(ctx, path)` | `DELETE` with `propagationPolicy: Background`; a missing object (`404`) is success, so deleting twice is fine |
+| `List(ctx, path, labelSelector)` | `GET` a collection: its items and `resourceVersion` (M7 PR 5a) |
+| `Watch(ctx, path, labelSelector, resourceVersion, fn)` | `GET ?watch=1` from that version: every `ADDED`/`MODIFIED`/`DELETED`/`BOOKMARK` event to `fn`, until the API server closes the watch (`timeoutSeconds=300`, then `nil`: list and watch again). `410 Gone` (version too old) is `ErrGone`. Watches use a second HTTP client without the 15 s timeout |
 | `StatusError` | any non-2xx answer: HTTP code plus the API server's `reason` and `message` |
 
 ## Why no client-go
 
-The deployer makes two kinds of calls on one resource. client-go would add dozens of modules, a code generator or
+The deployer makes a few kinds of calls on two resources. client-go would add dozens of modules, a code generator or
 `unstructured` types, and a much bigger image, for nothing the deployer uses. If MyCloud later needs watches with
 reconnects and caches (an operator, M8+), client-go or controller-runtime is the right tool then.
 

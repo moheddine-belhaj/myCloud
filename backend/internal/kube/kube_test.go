@@ -3,6 +3,7 @@ package kube
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -107,4 +108,62 @@ func asStatus(err error, se **StatusError) bool {
 	e, ok := err.(*StatusError)
 	*se = e
 	return ok
+}
+
+// TestList decodes the items and the collection's resourceVersion.
+func TestList(t *testing.T) {
+	f := &fakeAPI{status: http.StatusOK, answer: `{"kind":"PodList","metadata":{"resourceVersion":"42"},"items":[{"metadata":{"name":"a"}},{"metadata":{"name":"b"}}]}`}
+	c, _ := newClient(t, f)
+	items, rv, err := c.List(context.Background(), "/api/v1/namespaces/t/pods", "app=x")
+	if err != nil || rv != "42" || len(items) != 2 {
+		t.Fatalf("%d items, rv %q, %v", len(items), rv, err)
+	}
+	if f.method != http.MethodGet || f.query != "labelSelector=app%3Dx" {
+		t.Fatalf("request %s ?%s", f.method, f.query)
+	}
+	f.status, f.answer = http.StatusForbidden, `{"reason":"Forbidden"}`
+	if _, _, err := c.List(context.Background(), "/x", ""); err == nil {
+		t.Fatal("403 not reported")
+	}
+}
+
+// TestWatch streams events until the server closes, and reports an expired version as ErrGone.
+func TestWatch(t *testing.T) {
+	f := &fakeAPI{status: http.StatusOK, answer: `{"type":"ADDED","object":{"metadata":{"name":"a"}}}
+{"type":"BOOKMARK","object":{"metadata":{"resourceVersion":"50"}}}
+{"type":"DELETED","object":{"metadata":{"name":"a"}}}
+`}
+	c, _ := newClient(t, f)
+	var got []string
+	err := c.Watch(context.Background(), "/api/v1/namespaces/t/pods", "app=x", "42", func(ev Event) error {
+		got = append(got, ev.Type)
+		return nil
+	})
+	if err != nil || strings.Join(got, ",") != "ADDED,BOOKMARK,DELETED" {
+		t.Fatalf("events %v, err %v", got, err)
+	}
+	for _, want := range []string{"watch=1", "resourceVersion=42", "allowWatchBookmarks=true", "timeoutSeconds=300", "labelSelector=app%3Dx"} {
+		if !strings.Contains(f.query, want) {
+			t.Errorf("query %q misses %s", f.query, want)
+		}
+	}
+	f.answer = `{"type":"ERROR","object":{"kind":"Status","code":410,"reason":"Expired"}}` + "\n"
+	if err := c.Watch(context.Background(), "/x", "", "1", func(Event) error { return nil }); !errors.Is(err, ErrGone) {
+		t.Fatalf("410 in the stream: %v", err)
+	}
+	f.status, f.answer = http.StatusGone, `{"reason":"Expired"}`
+	if err := c.Watch(context.Background(), "/x", "", "1", func(Event) error { return nil }); !errors.Is(err, ErrGone) {
+		t.Fatalf("410 answer: %v", err)
+	}
+}
+
+// TestWatchStopsOnCallbackError ends the watch when the caller says so.
+func TestWatchStopsOnCallbackError(t *testing.T) {
+	f := &fakeAPI{status: http.StatusOK, answer: `{"type":"ADDED","object":{}}` + "\n" + `{"type":"ADDED","object":{}}` + "\n"}
+	c, _ := newClient(t, f)
+	stop := errors.New("stop")
+	n := 0
+	if err := c.Watch(context.Background(), "/x", "", "1", func(Event) error { n++; return stop }); !errors.Is(err, stop) || n != 1 {
+		t.Fatalf("err %v after %d events", err, n)
+	}
 }

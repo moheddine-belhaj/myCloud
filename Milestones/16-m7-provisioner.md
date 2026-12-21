@@ -30,7 +30,8 @@ sequenceDiagram
 | 3b | `deploy-api`: REST, own database, per-user limits, audit log, gRPC client |
 | 4a | Apply and Delete for real: the two Applications, env prefixes, minimal RBAC, admission policy for the deployer |
 | 4b | Secrets to Vault (write-only for the deployer), ExternalSecret in the tenant, pinned chart tags |
-| 5 | Live status: `WatchStatus` → SSE, metrics, alerts, Grafana row |
+| 5a | Live status in the deployer: `WatchStatus` from Applications and tenant pods |
+| 5b | Live status for users: SSE in deploy-api, phase history, metrics, alerts, Grafana row |
 | 6 | Cleanup: `/api/whoami` moves to deploy-api, the old `api` app is removed |
 | 7 | qa and prod: deploy-api and deployer in every environment, demo tenant moves to the prod deployer, isolation test on a deployer-made tenant |
 
@@ -218,7 +219,7 @@ Done when: `POST /api/deployments` with the demo spec gives `202` and `https://d
 serves the demo, the dry runs as the deployer are denied where they must be, and `DELETE` removes both
 Applications and the namespace. Steps: [Troubleshooting/deployer.md](../Troubleshooting/deployer.md#4-m7-pr-4a-deploying-for-real).
 
-## PR 4b: secrets and pinned charts
+## PR 4b: secrets and pinned charts ✅
 
 ```mermaid
 flowchart LR
@@ -261,3 +262,36 @@ flowchart LR
 Done when: the demo with `GREETING` as a secret shows it on its page, a redeploy without the value keeps it, a new
 value restarts the pod with it, the deployer can't read it back from Vault, another tenant's path is refused, and
 `DELETE` removes the Vault entry. Steps: [Troubleshooting/deployer.md](../Troubleshooting/deployer.md#5-m7-pr-4b-secrets-and-pinned-charts).
+
+## PR 5a: live status in the deployer
+
+```mermaid
+flowchart LR
+  C[deploy-api / grpcurl] -->|WatchStatus app| P[deployer]
+  P -->|list + watch<br/>labels user/app/env| A[(Applications<br/>argocd)]
+  P -->|list + watch<br/>RoleBinding from tenant-base| W[(web pods<br/>t-dev-user-app)]
+  P -->|phase + message, on change| C
+```
+
+1. **`internal/kube`**: `List` and `Watch` (newline-delimited JSON events, bookmarks, `410 Gone` → list again;
+   watches on a client without the 15 s timeout).
+2. **Deployer `WatchStatus`** (`status.go`): lists the two Applications and the web pods, sends the phase, then
+   watches both; when a watch ends (every ~5 minutes) it lists again. Sends only changes; ends after 30 minutes.
+3. **Phase rule** (`phase.go`): Argo CD's sync result, then the newest pod of the current revision: init
+   container `build` → `BUILDING`, container `web` → `STARTING` / `RUNNING`, crashes and OOM → `FAILED` with the exit
+   code, unschedulable → `PENDING`. The table is in `backend/internal/deployer/README.md`. Messages are safe to
+   show; Argo CD's own messages stay in the log.
+4. **Rights**: the Role on Applications gets `get`, `list`, `watch`. Pods: ClusterRole
+   `mycloud-deployer-tenant-reader` (pods read only), bound per tenant namespace by `tenant-base` 0.4.0's
+   RoleBinding `mycloud-deployer-read`, so the deployer never sees platform pods. `tenant-system` allows that
+   RoleBinding (`tenants.yaml`, applied by hand before the merge). Tenants on older chart releases fall back to
+   Argo CD's health. Chart release 1.1.0: the first release through the `tenant-charts` workflow.
+5. **Tests**: list and watch against a fake API server; 20 phase cases; a stream following a deploy (pending →
+   building → running, a watch timeout without a duplicate message, delete) and one without pod access that
+   switches to pods once readable.
+
+Why pods and not only Argo CD: the proto promises `BUILDING` and `STARTING`, and Argo CD only knows "Progressing"
+for both. The build is the long part (clone, `npm ci`), so it's the one users wait on.
+
+Done when grpcurl on `WatchStatus` shows pending → building → starting → running during a deploy, and deleted
+after a delete. Steps: [Troubleshooting/deployer.md](../Troubleshooting/deployer.md#6-m7-pr-5a-live-status-watchstatus).

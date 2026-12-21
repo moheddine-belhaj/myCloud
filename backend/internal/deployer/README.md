@@ -8,7 +8,7 @@ validated again, even though deploy-api already did.
 |---|---|---|
 | `Apply` | `app` (user and app names), `spec_json` (`deployspec.Parse`), spec name = `app.app`, `revision`, `secrets` (only names the spec lists, non-empty, ≤ 4 KiB) | stores the secret values in Vault (below), then server-side applies `base-[<env>-]<user>-<app>` and `app-[<env>-]<user>-<app>`; answers namespace, URL, revision |
 | `Delete` | `app` | deletes the app Application, then base (a missing one is fine), then the Vault entry |
-| `WatchStatus` | `app` | `Unimplemented` until PR 5 |
+| `WatchStatus` | `app` | streams the app's phase: the current one at once, then each change (M7 PR 5a, below) |
 
 A bad request gets `InvalidArgument` with a `google.rpc.BadRequest` detail listing every field violation
 (`app.user`, `spec_json.services[0].port`, `secrets.STRIPE_KEY`, …), so deploy-api can answer `422` with
@@ -62,6 +62,51 @@ sequenceDiagram
 - Values never reach an Application, a log line or an error message.
 - Without `VAULT_ADDR`, or outside a pod, an app with secrets answers `FailedPrecondition`; apps without secrets
   never talk to Vault.
+
+## WatchStatus (M7 PR 5a)
+
+```mermaid
+sequenceDiagram
+  participant C as caller (deploy-api, grpcurl)
+  participant P as deployer
+  participant K as API server
+  C->>P: WatchStatus(app)
+  P->>K: list Applications (labels user/app/env) + list web pods in t-…
+  P-->>C: phase now (e.g. PENDING "waiting for the pod")
+  P->>K: watch both
+  K-->>P: pod MODIFIED (init container build running)
+  P-->>C: BUILDING "cloning the repo and installing dependencies"
+  K-->>P: pod MODIFIED (web ready)
+  P-->>C: RUNNING "running"
+  Note over P,K: a watch ends after ~5 min → list again, watch again (no message if nothing changed)
+```
+
+The phase comes from the two Applications and the newest web pod of the app's current revision (pod annotation
+`mycloud.dev/revision` = the Application's). First match wins (`phase.go`):
+
+| Situation | Phase | Message |
+|---|---|---|
+| neither Application exists | `DELETED` | not deployed |
+| base or app: last sync `Failed`/`Error` (after Argo CD's retries) | `FAILED` | the platform could not apply this revision |
+| only base exists | `PENDING` | creating the app (deleting, once the app Application was seen in this stream) |
+| pods can't be read (tenant from chart release < 1.1.0) | from Argo CD: `RUNNING` (Synced + Healthy), `FAILED` (Degraded), `STARTING` (Progressing), else `PENDING` | |
+| no pod of this revision, base not synced | `PENDING` | preparing the namespace |
+| no pod of this revision | `PENDING` | waiting for the pod |
+| pod not schedulable | `PENDING` | waiting for room in the cluster |
+| init container `build` failing | `FAILED` | the build exited with code N, retrying |
+| init container `build` not done | `BUILDING` | cloning the repo and installing dependencies |
+| container `web` ready | `RUNNING` | running |
+| `web` waiting for its Secret (ESO not synced yet) | `STARTING` | waiting for its secrets |
+| `web` crashed (exit code, or `OOMKilled`) | `FAILED` | the app exited with code N / ran out of memory, restarting |
+| otherwise | `STARTING` | starting |
+
+Messages are written for the user; Argo CD's own messages (which can name internal objects) only go to the log.
+A message is sent only when phase or message change. A stream ends after 30 minutes (the caller reconnects);
+after an error it lists again with backoff (1 s → 30 s).
+
+Rights: get/list/watch on Applications in `argocd` (Role `mycloud-deployer`), and get/list/watch on pods only
+inside tenant namespaces, through tenant-base's RoleBinding `mycloud-deployer-read`. Without that binding (older
+tenants) the pods answer `403` and the phase falls back to Argo CD's view, checked again every 15 s.
 
 ## Errors from Kubernetes
 

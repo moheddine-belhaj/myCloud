@@ -16,12 +16,16 @@ Three layers, each one alone would not be enough:
 
 | Layer | File | Answers |
 |---|---|---|
-| RBAC | `rbac.yaml` | **which** verbs on **which** resource: `create`, `patch`, `delete` on `applications` in `argocd`, nothing else |
+| RBAC | `rbac.yaml` | **which** verbs on **which** resource: `create`, `patch`, `delete`, and since PR 5a `get`, `list`, `watch` on `applications` in `argocd`; read on pods only in tenant namespaces (below) |
 | Admission policy | `validatingadmissionpolicy.yaml` | **which Applications**: only the exact shape `internal/deployer` builds |
 | AppProjects | `deploy/argocd/tenants.yaml` | **what an Application may deploy**: `t-*` namespaces, a short list of kinds |
 
 RBAC can't look inside an object: with only the Role, the deployer could create an Application in project
 `platform` that deploys anything anywhere. The policy closes that.
+
+`rbac.yaml` also has the ClusterRole `mycloud-deployer-tenant-reader` (PR 5a): get/list/watch on pods. It is
+not bound cluster-wide: each tenant's `tenant-base` binds it in its own namespace (RoleBinding
+`mycloud-deployer-read`), so the deployer can read tenant pods for `WatchStatus` and never platform pods.
 
 `rbac.yaml` also binds `system:auth-delegator` (PR 4b): Vault checks the deployer's token by sending a TokenReview
 to the API server with that same token, so Vault stores no long-lived reviewer token. The role only allows asking

@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"encoding/json"
 	"io"
 	"log/slog"
 	"net"
@@ -25,6 +26,7 @@ import (
 	"github.com/moheddine-belhaj/mycloud/backend/internal/deployer"
 	"github.com/moheddine-belhaj/mycloud/backend/internal/grpcserver"
 	"github.com/moheddine-belhaj/mycloud/backend/internal/identity"
+	"github.com/moheddine-belhaj/mycloud/backend/internal/kube"
 	"github.com/moheddine-belhaj/mycloud/backend/internal/testdb"
 	"github.com/moheddine-belhaj/mycloud/backend/internal/vault"
 )
@@ -40,6 +42,16 @@ func (k *recordingKube) Apply(_ context.Context, path string, _ any, _ string) e
 
 // Delete does nothing.
 func (k *recordingKube) Delete(context.Context, string) error { return nil }
+
+// List finds nothing.
+func (k *recordingKube) List(context.Context, string, string) ([]json.RawMessage, string, error) {
+	return nil, "", nil
+}
+
+// Watch ends at once.
+func (k *recordingKube) Watch(context.Context, string, string, string, func(kube.Event) error) error {
+	return nil
+}
 
 // memSecrets stands in for Vault: it keeps names and versions only.
 type memSecrets struct{ names map[string][]string }

@@ -22,6 +22,7 @@ helm template base deploy/charts/tenant-base -f deploy/charts/tenant-base/ci/tes
 | NetworkPolicy | `allow-db-apiserver` | Out, database pods only (`cnpg.io/cluster`): the Kubernetes API (`10.43.0.1:443`, cp1 `192.168.2.151:6443`), which CNPG's instance manager needs |
 | NetworkPolicy | `allow-cnpg-operator` | In, database pods only: the CNPG operator (`cnpg-system`) on the status port 8000 |
 | Middleware | `ratelimit` | Traefik token bucket per client IP (`CF-Connecting-IP`) for the tenant's Ingress |
+| RoleBinding | `mycloud-deployer-read` | The environment's deployer (`mycloud-<env>/deployer`) may read pods here, nothing else: ClusterRole `mycloud-deployer-tenant-reader`. For `WatchStatus` (chart 0.4.0, M7 PR 5a). Project `tenant-system` allows RoleBindings for this |
 
 Network policies only add permissions: a packet passes if any policy allows it. `default-deny` closes
 everything; the others open exactly DNS, the internet, Traefik, and the two openings a database needs.
