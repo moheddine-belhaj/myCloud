@@ -28,14 +28,53 @@ All under `/api/deployments`, all behind ForwardAuth (`identity.Require`), and t
 
 | Route | Answer |
 |---|---|
-| `GET /api/deployments` | `200 {"apps":[{app, owner, revision, status, statusMessage, url, createdAt, updatedAt}]}` |
+| `GET /api/deployments` | `200 {"apps":[{app, owner, revision, status, statusMessage, url, phase, phaseMessage, createdAt, updatedAt}]}` |
 | `POST /api/deployments` | body `{"spec": <spec v1>, "secrets": {"NAME": "value"}}` → `202` with the deployment (`revision` counts up per app) |
-| `GET /api/deployments/{name}` | `200` the app with its latest `spec` and its last 20 `revisions` |
+| `GET /api/deployments/{name}` | `200` the app with its latest `spec`, its last 20 `revisions` and its current `phase` |
+| `GET /api/deployments/{name}/events` | `200 text/event-stream`: the latest revision's phases (below). `?until=final` closes after `running`, `failed` or `deleted` |
 | `DELETE /api/deployments/{name}` | `202 {"app", "status":"deleting"}` once the deployer accepted it |
 | `GET /api/deployments/_schema` | the spec's JSON Schema (`application/schema+json`) |
 | `GET /api/deployments/_version` | `{"service":"deploy-api","version":…}` |
 
 `_schema` and `_version` start with `_`, which no app name can, so they never hide an app.
+
+`status` says whether the deployer accepted a revision (`applied`); `phase` says what the app is doing now
+(`pending`, `building`, `starting`, `running`, `failed`, `deleted`, with a short `phaseMessage`), as the status
+follower last recorded it.
+
+## Live status (M7 PR 5b)
+
+```mermaid
+sequenceDiagram
+  participant B as browser (EventSource)
+  participant A as deploy-api
+  participant D as deployer
+  participant DB as Postgres
+  B->>A: GET /api/deployments/demo/events
+  A->>DB: phases recorded for the latest revision
+  A-->>B: event: phase (history)
+  A->>D: WatchStatus(mohedine/demo)
+  D-->>A: building … running
+  A-->>B: event: phase (each change once), ": ping" every 15 s
+  Note over A,D: stream ended (30 min, deployer restart) → reconnect with backoff
+```
+
+Each event is `event: phase` with `data: {"phase","message","revision","time"}`. The handler lifts the server's
+30 s write timeout for this route only, and sends `Cache-Control: no-cache, no-transform` and
+`X-Accel-Buffering: no` so nothing on the way buffers it. Traefik passes SSE through as is; Cloudflare doesn't
+buffer `text/event-stream`, and the heartbeat keeps it under Cloudflare's 100 s idle limit. The browser's
+`EventSource` reconnects by itself when a stream ends.
+
+**Status follower** (`follower.go`): one goroutine per live app with an applied revision, each on a
+`WatchStatus` stream, writes every phase change to `revision_events`. So the list and `GET` show the real phase
+even when nobody watches, and a later crash shows up as `failed`. Only one replica follows: the one holding the
+Postgres advisory lock `7351001` on a dedicated connection; the others try again every 30 s and take over when it
+goes away (the lock dies with its connection). It looks for new, redeployed and deleted apps every 15 s.
+
+Metrics: `mycloud_deploy_api_status_streams` (open browser streams), `mycloud_deploy_api_phase_changes_total{phase}`,
+`mycloud_deploy_api_time_to_running_seconds` (deploy → first `running`), `mycloud_deploy_api_status_follower_leader`
+(1 on the leading replica), `mycloud_deploy_api_followed_apps`. Alerts: `MyCloudDeployFailures`,
+`MyCloudDeployerUnreachable`, `MyCloudStatusFollowerDown` (`deploy/platform/monitoring/rules`).
 
 ## Errors
 
@@ -64,6 +103,7 @@ problem was found here or by the deployer.
 | `apps` | owner id and username, app name, `deleted_at` (a deleted app keeps its history; the name is free again) |
 | `revisions` | every deploy: number, full spec with defaults filled in, who, when, `status` (`pending`, `applied`, `rejected`, `failed`), the deployer's message and `url` (migration `00002`) |
 | `audit_events` | every deploy and delete with its outcome; also logged as `"msg":"audit"` (Loki) |
+| `revision_events` | every phase change of a revision, written by the status follower (migration `00003`); the newest row is the current phase |
 
 Rules worth knowing:
 

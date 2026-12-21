@@ -70,6 +70,35 @@ curl -s localhost:9091/metrics | grep mycloud_deploy_api_deployer_calls_total
 # mycloud_deploy_api_deployer_calls_total{code="Unimplemented",method="Apply"} 1
 ```
 
+## 3b. Live status (M7 PR 5b)
+
+Same variables as above. Deploy the demo, then follow it; `-N` makes curl print each event as it comes:
+
+```bash
+curl -s -H "$H" -H "$C" -H "$J" -d "{\"spec\":$SPEC}" localhost:8000/api/deployments | jq '{status, revision}'
+curl -sN -H "$H" -H "$C" "localhost:8000/api/deployments/demo/events?until=final"
+# event: phase
+# data: {"phase":"pending","message":"preparing the namespace","revision":1,"time":"…"}
+# … building … starting …
+# data: {"phase":"running","message":"running","revision":1,"time":"…"}      (curl exits: ?until=final)
+curl -s -H "$H" -H "$C" localhost:8000/api/deployments | jq '.apps[] | {app, status, phase, phaseMessage}'
+# "phase": "running" even with nobody watching: the follower recorded it
+```
+
+Without `?until=final` the stream stays open; every 15 s a `: ping` line shows it is alive. Through the public
+address (`https://cloud-dev.mohedine.dev/api/deployments/demo/events`, logged in, in the browser) the events must
+arrive one by one, not all at the end: that proves Cloudflare and Traefik don't buffer.
+
+History and follower:
+
+```bash
+k -n mycloud-dev exec db-1 -c postgres -- psql -U postgres -d deploy -c \
+  "SELECT revision, phase, message, at FROM revision_events ORDER BY id DESC LIMIT 10;"
+k -n mycloud-dev logs deploy/deploy-api | grep -E 'status follower|"msg":"phase"' | tail -5
+curl -s localhost:9091/metrics | grep -E 'status_follower_leader|followed_apps|phase_changes_total\{phase="running"'
+# mycloud_deploy_api_status_follower_leader 1
+```
+
 ## 4. Problems
 
 | Symptom | Cause | Fix |
@@ -82,3 +111,8 @@ curl -s localhost:9091/metrics | grep mycloud_deploy_api_deployer_calls_total
 | `503 deployer_unavailable` | Deployer down, or its NetworkPolicy doesn't let deploy-api in | `k -n mycloud-dev get pods -l app.kubernetes.io/name=deployer`; the deployer's NetworkPolicy must list `deploy-api` (`grpc.clients`) |
 | `404` on every route | Ingress missing or another router wins | `k -n mycloud-dev get ingress deploy-api`; Traefik picks the longest path, `/api/deployments` beats api's `/api` |
 | `409 app_limit` while testing | Two live apps already | `DELETE /api/deployments/<name>` (from PR 4a), or for test data in dev: `UPDATE apps SET deleted_at = now() WHERE …` |
+| `/events`: everything arrives at once at the end | Something buffers the response | Check the headers (`curl -sI`): `Content-Type: text/event-stream`, `X-Accel-Buffering: no`; no compression middleware on the route |
+| `/events` cut after about 100 s through Cloudflare | No data for too long | The `: ping` every 15 s prevents it: check that pings arrive (`curl -sN …/events`) |
+| `/events` cut after 30 s | The server's write timeout | The handler lifts it for this route; a proxy or a wrapper `ResponseWriter` without `Unwrap` would stop that |
+| List shows no `phase`, `revision_events` empty | No replica follows | Log `status follower`; metric `mycloud_deploy_api_status_follower_leader` 0 on every pod: database reachable? Alert `MyCloudStatusFollowerDown` |
+| `phase` stuck while the app changed | The follower's stream to the deployer broke | Log `watch status: reconnecting` (it retries with backoff up to 30 s); deployer healthy? |

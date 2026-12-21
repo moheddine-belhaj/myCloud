@@ -793,8 +793,8 @@
       ]
     },
     {
-      "name": "4. Deploy for real (PR 4a, 4b)",
-      "description": "The deployer stores GREETING in Vault, writes base-dev-<user>-demo and app-dev-<user>-demo; Argo CD builds and starts the app, and ESO puts the secret into the pod. The page shows GREETING, so the whole path Vault → ExternalSecret → pod is checked. The wait requests retry every 15 s and only work in the Collection Runner.",
+      "name": "4. Deploy for real (PR 4a, 4b, 5b)",
+      "description": "The deployer stores GREETING in Vault, writes base-dev-<user>-demo and app-dev-<user>-demo; Argo CD builds and starts the app, and ESO puts the secret into the pod. The events request follows it live (SSE) until running. The page shows GREETING, so the whole path Vault → ExternalSecret → pod is checked. The wait requests retry every 15 s and only work in the Collection Runner.",
       "item": [
         {
           "name": "Deploy demo with a secret → 202 applied",
@@ -860,7 +860,58 @@
           ]
         },
         {
-          "name": "Get demo: no secret value in the stored spec",
+          "name": "Events until running (SSE, up to 10 min)",
+          "protocolProfileBehavior": {
+            "disableCookies": true,
+            "followRedirects": false
+          },
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Host",
+                "value": "{{host}}"
+              },
+              {
+                "key": "Cookie",
+                "value": "__Host-session={{sessionToken}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/deployments/demo/events?until=final",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "deployments",
+                "demo",
+                "events?until=final"
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('200 text/event-stream', () => {",
+                  "  pm.response.to.have.status(200);",
+                  "  pm.expect(pm.response.headers.get('Content-Type')).to.include('text/event-stream');",
+                  "});",
+                  "const phases = pm.response.text().split('\\n').filter(l => l.startsWith('data: ')).map(l => JSON.parse(l.slice(6)).phase);",
+                  "console.log('phases', phases.join(' → '));",
+                  "pm.test('ends with running', () => pm.expect(phases[phases.length - 1]).to.eql('running'));",
+                  "pm.test('went through building', () => pm.expect(phases).to.include('building'));",
+                  "pm.test('each change once', () => phases.forEach((p, i) => i === 0 || pm.expect(p).to.not.eql(phases[i - 1])));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Get demo: phase running, no secret value in the stored spec",
           "protocolProfileBehavior": {
             "disableCookies": true,
             "followRedirects": false
@@ -901,6 +952,7 @@
                   "  pm.expect(d.status).to.eql('applied');",
                   "  pm.expect(d.url).to.eql(pm.collectionVariables.get('appUrl'));",
                   "});",
+                  "pm.test('phase running (recorded by the follower)', () => pm.expect(d.phase).to.eql('running'));",
                   "pm.test('spec lists the name only', () => {",
                   "  pm.expect(d.spec.services[0].secrets).to.eql(['GREETING']);",
                   "  pm.expect(pm.response.text()).to.not.include(pm.collectionVariables.get('greeting1'));",

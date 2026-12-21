@@ -16,6 +16,7 @@ import (
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
+	"google.golang.org/protobuf/types/known/timestamppb"
 
 	deployerv1 "github.com/moheddine-belhaj/mycloud/backend/gen/mycloud/deployer/v1"
 	"github.com/moheddine-belhaj/mycloud/backend/internal/database"
@@ -30,6 +31,9 @@ type fakeDeployer struct {
 	applies []*deployerv1.ApplyRequest
 	deletes []*deployerv1.DeleteRequest
 	err     error
+
+	watch      []*deployerv1.WatchStatusResponse
+	watchCalls int
 }
 
 // Apply records the request.
@@ -52,6 +56,42 @@ func (f *fakeDeployer) Delete(_ context.Context, in *deployerv1.DeleteRequest, _
 		return nil, f.err
 	}
 	return &deployerv1.DeleteResponse{}, nil
+}
+
+// WatchStatus answers the scripted phases, then waits until the caller cancels.
+func (f *fakeDeployer) WatchStatus(ctx context.Context, _ *deployerv1.WatchStatusRequest, _ ...grpc.CallOption) (grpc.ServerStreamingClient[deployerv1.WatchStatusResponse], error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.watchCalls++
+	return &fakeWatch{ctx: ctx, msgs: append([]*deployerv1.WatchStatusResponse{}, f.watch...)}, nil
+}
+
+// fakeWatch is a WatchStatus stream with fixed messages.
+type fakeWatch struct {
+	grpc.ClientStream
+	ctx  context.Context
+	msgs []*deployerv1.WatchStatusResponse
+}
+
+// Recv returns the next message, or blocks until the stream's context ends.
+func (w *fakeWatch) Recv() (*deployerv1.WatchStatusResponse, error) {
+	if len(w.msgs) > 0 {
+		m := w.msgs[0]
+		w.msgs = w.msgs[1:]
+		return m, nil
+	}
+	<-w.ctx.Done()
+	return nil, status.FromContextError(w.ctx.Err()).Err()
+}
+
+// setWatch scripts the phases WatchStatus answers.
+func (f *fakeDeployer) setWatch(phases ...deployerv1.Phase) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.watch = nil
+	for _, p := range phases {
+		f.watch = append(f.watch, &deployerv1.WatchStatusResponse{Phase: p, Message: strings.ToLower(p.String()), Time: timestamppb.Now()})
+	}
 }
 
 // setErr changes the fake's answer.
