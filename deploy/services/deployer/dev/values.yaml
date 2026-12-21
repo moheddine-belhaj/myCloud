@@ -2,7 +2,7 @@
 # Only dev for now: the prod folder comes with M7 PR 7b, then promote.yml copies tags.
 environment: dev
 image:
-  tag: sha-62b976b
+  tag: sha-fc55716
 grpc:
   reflection: true # grpcurl can list the API in dev
 env:

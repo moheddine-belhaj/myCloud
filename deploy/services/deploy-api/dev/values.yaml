@@ -2,6 +2,6 @@
 # Only dev for now, like the deployer; the prod folder comes with M7 PR 7b.
 environment: dev
 image:
-  tag: sha-62b976b
+  tag: sha-fc55716
 ingress:
   host: cloud-dev.mohedine.dev
