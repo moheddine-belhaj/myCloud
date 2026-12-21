@@ -142,13 +142,13 @@ func TestCheckUser(t *testing.T) {
 	}
 }
 
-// TestEnvironments checks the dev/qa naming and that nothing else is accepted.
+// TestEnvironments checks the dev naming and that nothing else is accepted, qa included.
 func TestEnvironments(t *testing.T) {
 	r, err := Render(mustParse(t, "demo.json"), "mohedine", "dev", "1")
 	if err != nil || r.Base.Environment != "dev" || r.App.Environment != "dev" {
 		t.Fatalf("dev: %+v %v", r, err)
 	}
-	for _, bad := range []string{"prod", "staging", "Dev", " "} {
+	for _, bad := range []string{"prod", "qa", "staging", "Dev", " "} {
 		if _, err := Render(mustParse(t, "demo.json"), "mohedine", bad, "1"); err == nil {
 			t.Errorf("environment %q accepted", bad)
 		}
@@ -156,7 +156,6 @@ func TestEnvironments(t *testing.T) {
 	cases := []struct{ env, ns, host string }{
 		{"", "t-mohedine-demo", "demo-mohedine.mohedine.dev"},
 		{"dev", "t-dev-mohedine-demo", "demo-mohedine-dev.mohedine.dev"},
-		{"qa", "t-qa-mohedine-demo", "demo-mohedine-qa.mohedine.dev"},
 	}
 	for _, c := range cases {
 		if ns, host := Namespace("mohedine", "demo", c.env), Host("mohedine", "demo", c.env); ns != c.ns || host != c.host {
@@ -167,7 +166,7 @@ func TestEnvironments(t *testing.T) {
 
 // TestSecretPath checks the Vault path per environment; prod is spelled out.
 func TestSecretPath(t *testing.T) {
-	for env, want := range map[string]string{"": "tenants/prod/mohedine/shop", "dev": "tenants/dev/mohedine/shop", "qa": "tenants/qa/mohedine/shop"} {
+	for env, want := range map[string]string{"": "tenants/prod/mohedine/shop", "dev": "tenants/dev/mohedine/shop"} {
 		if got := SecretPath("mohedine", "shop", env); got != want {
 			t.Errorf("%q: %s, want %s", env, got, want)
 		}

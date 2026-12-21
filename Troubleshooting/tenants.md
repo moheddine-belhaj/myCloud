@@ -257,7 +257,7 @@ application wins, so explicit hosts keep their own rules:
 
 | Hostname | Access application | Result |
 |---|---|---|
-| `cloud-dev`, `cloud-qa`, `grafana` | their own (email policy) | unchanged |
+| `cloud-dev`, `grafana` | their own (email policy) | unchanged |
 | `cloud.mohedine.dev` | `MyCloud prod (public)`: **Bypass**, Everyone | public |
 | `*.mohedine.dev` | `Tenant apps (testing)`: email policy + Service Auth | login |
 | `mohedine.dev` | none (a wildcard doesn't cover the apex) | public |
@@ -333,8 +333,8 @@ Expected end of the output:
 
 ## 9. Tenants and environments
 
-dev, qa and prod are **platform** environments: `promote.yml` moves the platform's own images (api, auth)
-through `mycloud-dev`, `mycloud-qa` and `mycloud-prod`. Tenant apps are not part of that: there is one
+dev and prod are **platform** environments (qa was removed in M7 PR 7a): `promote.yml` moves the platform's own
+images and the tenant chart release from `mycloud-dev` to `mycloud-prod`. Tenant apps are not part of that: there is one
 `t-<user>-<app>` per app in the cluster, and promoting the platform never copies or restarts them.
 
 Today, by hand, all tenant Applications live in `deploy/argocd/tenants.yaml` and read the charts from `main`.
@@ -342,5 +342,5 @@ Two rules come with the provisioner (M7, see `docs/roadmap.md`):
 
 | Rule | Why |
 |---|---|
-| Only the **prod** deployer creates real tenants: `t-<user>-<app>`, `<app>-<user>.mohedine.dev`. The dev and qa deployers prefix theirs: `t-dev-<user>-<app>` / `<app>-<user>-dev.mohedine.dev`, `t-qa-…` / `…-qa.mohedine.dev` | Three deployers in one cluster must never touch the same namespace. `dev`, `qa` and `prod` are already reserved user names in `tenant-base`, so no real user can collide |
-| Tenant Applications pin a **chart release tag** (`tenant-base-0.1.0`, `tenant-app-0.2.1`) instead of `main` | A chart change reaches dev and qa tenants first, and prod tenants only when the prod deployer's pinned version is bumped, like an image promotion |
+| Only the **prod** deployer creates real tenants: `t-<user>-<app>`, `<app>-<user>.mohedine.dev`. The dev deployer prefixes its own: `t-dev-<user>-<app>` / `<app>-<user>-dev.mohedine.dev` | Two deployers in one cluster must never touch the same namespace. `dev`, `qa` and `prod` are already reserved user names in `tenant-base`, so no real user can collide |
+| Tenant Applications pin a **chart release tag** (`tenant-charts-vX.Y.Z`, M7 PR 4b) instead of `main` | A chart change reaches dev tenants first, and prod tenants only when the prod deployer's pinned version is bumped, like an image promotion |

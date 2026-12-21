@@ -123,11 +123,11 @@ k -n default run np-test --rm -it --restart=Never --image=curlimages/curl -- \
   curl -s -m 5 http://auth.mycloud-dev.svc.cluster.local:9090/metrics   # times out: exit 28
 ```
 
-Then promote dev → qa → prod as usual; qa and prod auth/api targets are down until their images have the metrics listener.
+Then promote dev → prod as usual; prod targets are down until their images have the metrics listener.
 
 | Symptom | Cause | Fix |
 |---|---|---|
-| Target `auth` or `api` down with `connection refused` | The pod runs an image older than PR 2 | Expected in qa/prod until promoted; in dev check `k -n mycloud-dev get deploy auth -o jsonpath='{..image}'` |
+| Target `auth` or `api` down with `connection refused` | The pod runs an image older than PR 2 | Expected in prod until promoted; in dev check `k -n mycloud-dev get deploy auth -o jsonpath='{..image}'` |
 | Target down with `context deadline exceeded` | NetworkPolicy has no rule for Prometheus | `k -n mycloud-dev describe networkpolicy auth`: the rule must select namespace `monitoring` and pods `app.kubernetes.io/name=prometheus` |
 | No `traefik` target | Traefik's container port isn't named `metrics` | `k -n kube-system get pod -l app.kubernetes.io/name=traefik -o jsonpath='{..ports}'` and fix the PodMonitor port |
 | Dashboard *MyCloud* missing | ConfigMap not labelled or not synced | `k -n monitoring get cm grafana-dashboard-mycloud --show-labels`; Grafana sidecar logs: `k -n monitoring logs deploy/kps-grafana -c grafana-sc-dashboard` |

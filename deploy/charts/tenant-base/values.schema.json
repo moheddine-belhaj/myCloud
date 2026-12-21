@@ -49,8 +49,7 @@
       "description": "Platform environment that owns the tenant: \"\" (prod), dev or qa (M7).",
       "enum": [
         "",
-        "dev",
-        "qa"
+        "dev"
       ]
     },
     "podSecurity": {

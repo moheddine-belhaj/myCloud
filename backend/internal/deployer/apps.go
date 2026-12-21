@@ -16,7 +16,7 @@ const (
 	ManagedBy      = "deployer"
 )
 
-// Config says where the deployer's tenants live. Env is "" in prod, dev or qa.
+// Config says where the deployer's tenants live. Env is "" in prod or dev.
 type Config struct {
 	Env           string
 	ArgoNamespace string

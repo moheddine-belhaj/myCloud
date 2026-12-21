@@ -10,7 +10,7 @@ model: it becomes the only network path between two blocks and injects the conne
 The project is also a hands-on DevOps platform: Go services, Kubernetes, GitOps, multi-tenant isolation and
 a layered security setup, all built and run from a home lab.
 
-> **Status:** the platform foundation is in place: CI/CD with dev/qa/prod promotion, Argo CD, CloudNativePG,
+> **Status:** the platform foundation is in place: CI/CD with dev → prod promotion, Argo CD, CloudNativePG,
 > Vault-backed secrets, the auth service (invite registration, sessions, TOTP 2FA with recovery codes),
 > ForwardAuth, three-layer rate limiting, monitoring with Prometheus, Loki, Grafana and Telegram alerts (M5), and
 > the tenant runtime (M6): an app from Git with its own Postgres, locked in its namespace and checked by an
@@ -94,10 +94,10 @@ myCloud/
 │   ├── tests/                 integration tests
 │   └── Dockerfile
 ├── deploy/
-│   ├── apps/                  Kustomize apps: api/, postgres/ (base + dev/qa/prod overlays)
+│   ├── apps/                  Kustomize apps: postgres/, baseline/, ghcr-pull/ (base + dev/prod overlays)
 │   ├── charts/                Helm charts: service/ (generic, Go services), redis/, tenant-base/, tenant-app/
 │   ├── data/                  per-env values for data services with their own chart (redis/)
-│   ├── services/              per-service, per-env Helm values (auth/)
+│   ├── services/              per-service, per-env Helm values (auth/, deploy-api/, deployer/)
 │   ├── argocd/                Argo CD install, projects, ApplicationSets, platform and tenant apps
 │   └── platform/              cloudflared, External Secrets store, monitoring, tenant admission policies
 ├── docs/                      roadmap.md (M7–M12, microservices and gRPC), architecture images
@@ -107,7 +107,8 @@ myCloud/
 ├── scripts/                   tenant-isolation-test.sh
 └── .github/workflows/
     ├── backend.yml            test → validate manifests → build → deploy to dev
-    └── promote.yml            promote an image dev → qa → prod
+    ├── promote.yml            promote images and the tenant chart release dev → prod
+    └── tenant-charts.yml      release the tenant charts as tenant-charts-vX.Y.Z
 ```
 
 ## Deployment
@@ -130,13 +131,13 @@ MyCloud runs on a **two-node k3s cluster** of Fujitsu Esprimo Q958 mini-PCs at h
 
 ### Environments
 
-All three environments run in the same cluster, each in its own namespace:
+Both environments run in the same cluster, each in its own namespace (qa was removed in M7 PR 7a: on two
+small nodes it cost more than it gave):
 
 | Environment | Namespace | How it gets updated |
 |-------------|-----------|---------------------|
 | dev | `mycloud-dev` | Automatically on every push to `main` |
-| qa | `mycloud-qa` | Manually, by promoting the image running in dev |
-| prod | `mycloud-prod` | Manually, by promoting the image running in qa (requires approval) |
+| prod | `mycloud-prod` | Manually, by promoting what runs in dev (requires approval) |
 
 ### CI/CD pipeline
 
@@ -147,11 +148,10 @@ push to main ─► test (go vet, go test -race)
              ─► commit the new tags to deploy/services/<service>/dev/values.yaml
              ─► Argo CD syncs mycloud-dev
 
-Actions ▸ promote ▸ qa    ─► copy dev's tag to the qa overlay   ─► Argo CD syncs mycloud-qa
-Actions ▸ promote ▸ prod  ─► copy qa's tag to the prod overlay  ─► Argo CD syncs mycloud-prod
+Actions ▸ promote  ─► (approve) copy dev's image tags and chart release to prod  ─► Argo CD syncs mycloud-prod
 ```
 
-Each image is **built once and promoted**: prod runs the exact image that was tested in dev and qa.
+Each image is **built once and promoted**: prod runs the exact image that was tested in dev.
 Git is the single source of truth. Argo CD watches `main` and applies whatever the overlays say.
 
 ## Run locally
@@ -183,7 +183,7 @@ microservices and gRPC design, is in [`docs/roadmap.md`](docs/roadmap.md).
 
 | Milestone | What | Status |
 |---|---|---|
-| Foundation | k3s, Traefik, Cloudflare Tunnel, Tailscale, CI/CD, Argo CD, dev/qa/prod, Vault + ESO, audit logging | Done |
+| Foundation | k3s, Traefik, Cloudflare Tunnel, Tailscale, CI/CD, Argo CD, dev/prod, Vault + ESO, audit logging | Done |
 | M1–M3 | Auth service: invites, argon2id, sessions, TOTP 2FA | Done |
 | M4 | ForwardAuth, NetworkPolicies, Redis, three-layer rate limiting | Done |
 | M5 | Monitoring: Prometheus, Grafana, Loki, Alloy, alerts to Telegram | Done |

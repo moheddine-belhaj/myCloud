@@ -11,7 +11,7 @@ rules:
     resources: ["applications"]
     verbs: ["create", "patch", "delete", "get", "list", "watch"]
 ---
-# One binding per environment's deployer; only dev exists until M7 ends (qa/prod come with promote).
+# One binding per environment's deployer: dev here, prod with M7 PR 7b.
 apiVersion: rbac.authorization.k8s.io/v1
 kind: RoleBinding
 metadata:

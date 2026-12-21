@@ -1,6 +1,6 @@
 # apps
 
-Kustomize apps, one folder each, with `base/` (shared) and `overlays/<env>/` (dev, qa, prod).
+Kustomize apps, one folder each, with `base/` (shared) and `overlays/<env>/` (dev, prod).
 
 - `postgres/` – CloudNativePG cluster and per-service database/role.
 

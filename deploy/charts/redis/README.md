@@ -1,6 +1,6 @@
 # redis (Helm chart)
 
-Redis for the **rate-limit counters** of auth (M4). One instance per environment (`redis-dev`, `redis-qa`, `redis-prod`), deployed by the ApplicationSet `mycloud-data` with the values in `deploy/data/redis/`.
+Redis for the **rate-limit counters** of auth (M4). One instance per environment (`redis-dev`, `redis-prod`), deployed by the ApplicationSet `mycloud-data` with the values in `deploy/data/redis/`.
 
 ## Files
 

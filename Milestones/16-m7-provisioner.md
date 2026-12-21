@@ -33,7 +33,9 @@ sequenceDiagram
 | 5a | Live status in the deployer: `WatchStatus` from Applications and tenant pods |
 | 5b | Live status for users: SSE in deploy-api, phase history, metrics, alerts, Grafana row |
 | 6 | Cleanup: `/api/whoami` moves to deploy-api, the old `api` app is removed |
-| 7 | prod, and no more qa: remove the qa environment, promote dev → prod, deploy-api and deployer in prod, demo tenant moves to the prod deployer, isolation test on a deployer-made tenant |
+| 7a | No more qa: remove the qa environment, promote dev → prod |
+| 7b | deploy-api and deployer in prod |
+| 7c | Demo tenant moves to the prod deployer, isolation test on a deployer-made tenant, M7 done |
 
 ## PR 1: deployment spec v1 ✅
 
@@ -329,7 +331,7 @@ Done when `curl -sN …/events?until=final` shows a deploy from pending to runni
 `running` afterwards without anyone watching, and the dashboard row fills. Steps:
 [Troubleshooting/deploy-api.md](../Troubleshooting/deploy-api.md#3b-live-status-m7-pr-5b).
 
-## PR 6: cleanup, the old api is gone
+## PR 6: cleanup, the old api is gone ✅
 
 The first hello-world service `api` (M0–M4: `/version` and `/api/whoami`) has no job left: auth, deploy-api and the
 deployer cover every route. Removed:
@@ -353,3 +355,26 @@ nothing uses them now), and the image `mycloud-api` in GHCR (delete it there by 
 Done when `api-*` Applications and every `api` object are gone in all environments, all other apps stay Synced and
 Healthy, and `/api/deployments/_whoami` answers through Traefik. Steps:
 [Troubleshooting/deploy-api.md](../Troubleshooting/deploy-api.md#5-m7-pr-6-the-old-api-is-gone).
+
+## PR 7a: no more qa
+
+Two environments are enough for one person on two small nodes: **dev** gets every push, **prod** gets what was
+tested in dev, after an approval. qa cost a third of the platform's CPU and memory (auth, Redis, Postgres and
+soon deploy-api and the deployer, all a third time) and every M7 change had an "and in qa too" step.
+
+| Removed | Where |
+|---|---|
+| qa folders | `deploy/services/auth/qa`, `deploy/data/redis/qa`, `deploy/apps/{baseline,postgres,ghcr-pull}/overlays/qa`; the ApplicationSets then delete `*-qa` |
+| `qa` as a tenant environment | `deployspec.Environments`, both tenant chart schemas (release 1.2.0: tenant-base 0.5.0, tenant-app 0.5.0), `specctl -env` |
+| qa in policies | admission policy `deployer-applications` (`mycloud-(dev|prod)`), ClusterSecretStore `vault` (`^mycloud-(dev|prod)$`) |
+| qa in promote | `promote.yml`: no input, always dev → prod with the `prod` environment's approval; also copies the deployer's `TENANT_CHART_REVISION` once prod has a deployer (PR 7b) |
+| qa in docs | READMEs, troubleshooting, roadmap (milestones before M7 stay as written: they are history) |
+
+`qa` stays a reserved user name, so no account can ever be called that.
+
+By hand after the merge (`Troubleshooting/qa-removal.md`): delete the namespace `mycloud-qa`, the Vault entries
+under `secret/mycloud/qa`, the Cloudflare hostname, Access application and WAF host, and the GitHub environment
+`qa`; then promote once.
+
+Done when no `*-qa` app or object is left, `cloud-qa.mohedine.dev` no longer resolves, `vault kv list
+secret/mycloud/qa` is empty, and a promote run brings dev's versions to prod.

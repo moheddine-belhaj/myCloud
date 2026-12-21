@@ -1,7 +1,7 @@
 # postgres
 
 PostgreSQL for each environment, managed by the **CloudNativePG (CNPG) operator** (installed from `argocd/platform.yaml`).
-Each namespace (`mycloud-dev|qa|prod`) gets its own cluster named `db`.
+Each namespace (`mycloud-dev|prod`) gets its own cluster named `db`.
 
 - `base/`
   - `cluster.yaml` – the `Cluster` (1 instance, Postgres 18, 1 Gi on k3s `local-path`, small memory settings). Annotated so Argo CD never prunes/deletes it (deleting it would delete the data).

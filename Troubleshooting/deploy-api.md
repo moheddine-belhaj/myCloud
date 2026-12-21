@@ -123,7 +123,7 @@ After the merge (Argo CD needs a minute to notice the folders are gone):
 
 ```bash
 k -n argocd get applications | grep -E '^api-' || echo "no api-* Applications"
-for ns in mycloud-dev mycloud-qa mycloud-prod; do
+for ns in mycloud-dev mycloud-prod; do
   k -n $ns get deploy,svc,ingress,servicemonitor,networkpolicy -l app.kubernetes.io/name=api 2>/dev/null
 done                                                              # nothing listed
 k -n argocd get applications | grep -vE 'Synced +Healthy'         # only the header line

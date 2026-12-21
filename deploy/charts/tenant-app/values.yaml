@@ -4,7 +4,7 @@
 
 user: ""                   # same rules as tenant-base
 app: ""
-environment: ""            # same as tenant-base: "" (prod), dev or qa; also the host <app>-<user>-<env>
+environment: ""            # same as tenant-base: "" (prod) or dev; also the host <app>-<user>-<env>
 
 runtime: "24"              # Node.js major: "22" or "24". The image is fixed in the chart.
 

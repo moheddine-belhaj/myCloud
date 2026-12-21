@@ -6,7 +6,8 @@ Commands to check that **M1** (Helm foundation + auth skeleton + own database) a
 Suggested location in the repo: `deploy/services/auth/README.md`
 
 > Run cluster commands from your PC (kubectl reaches the cluster over Tailscale).
-> Replace `mycloud-dev` with `mycloud-qa` or `mycloud-prod` to check other environments.
+> Replace `mycloud-dev` with `mycloud-prod` to check prod. (qa existed until M7 PR 7a; older steps below that
+> name it are history.)
 
 ---
 
@@ -59,14 +60,14 @@ grep -rlE '^kind:[[:space:]]*Secret[[:space:]]*$' deploy
 The postgres overlays render. Expect `Cluster/db`, `DatabaseRole/auth`, `Database/auth`,
 `ExternalSecret/auth-db` for each environment:
 ```bash
-for e in dev qa prod; do
+for e in dev prod; do
   echo "== $e"; kubectl kustomize deploy/apps/postgres/overlays/$e | yq '.kind + "/" + .metadata.name'
 done
 ```
 
 Vault has the values (on your PC, logged in). Expect `auth` three times and three **different** hashes:
 ```bash
-for e in dev qa prod; do
+for e in dev prod; do
   vault kv get -field=username secret/mycloud/$e/auth-db; echo
   vault kv get -field=password secret/mycloud/$e/auth-db | sha256sum
 done
@@ -82,9 +83,9 @@ helm template auth deploy/charts/service -n mycloud-dev \
   -f deploy/services/auth/values.yaml -f deploy/services/auth/dev/values.yaml | yq 'select(.kind=="Ingress")'
 ```
 
-Replicas and host per environment. Expect `1 cloud-dev…`, `1 cloud-qa…`, `2 cloud.mohedine.dev`:
+Replicas and host per environment. Expect `1 cloud-dev…`, `2 cloud.mohedine.dev`:
 ```bash
-for e in dev qa prod; do
+for e in dev prod; do
   echo "== $e"
   helm template auth deploy/charts/service -n mycloud-$e \
     -f deploy/services/auth/values.yaml -f deploy/services/auth/$e/values.yaml \
@@ -101,7 +102,7 @@ done
 
 ### Argo CD
 
-The services ApplicationSet is applied (one-time, manual). Expect `auth-dev`, `auth-qa`, `auth-prod`:
+The services ApplicationSet is applied (one-time, manual). Expect `auth-dev`, `auth-prod`:
 ```bash
 kubectl -n argocd get applications | grep -E 'auth|postgres'
 ```
@@ -121,12 +122,12 @@ kubectl -n argocd get app postgres-dev -o jsonpath='{.status.conditions}'; echo
 
 ESO synced `auth-db` in every environment. Expect `SecretSynced  True` three times:
 ```bash
-for e in dev qa prod; do kubectl -n mycloud-$e get externalsecret auth-db; done
+for e in dev prod; do kubectl -n mycloud-$e get externalsecret auth-db; done
 ```
 
 The Secret in the cluster matches Vault (hashes only). Expect `OK` three times:
 ```bash
-for e in dev qa prod; do
+for e in dev prod; do
   a=$(vault kv get -field=password secret/mycloud/$e/auth-db | sha256sum)
   b=$(kubectl -n mycloud-$e get secret auth-db -o jsonpath='{.data.password}' | base64 -d | sha256sum)
   [ "$a" = "$b" ] && echo "$e OK" || echo "$e DIFFERENT"
@@ -135,7 +136,7 @@ done
 
 The `auth-db` Secret has the right type and label. Expect `kubernetes.io/basic-auth  reload=true` three times:
 ```bash
-for e in dev qa prod; do
+for e in dev prod; do
   kubectl -n mycloud-$e get secret auth-db -o jsonpath='{.type}{"  reload="}{.metadata.labels.cnpg\.io/reload}{"\n"}'
 done
 ```
@@ -169,7 +170,7 @@ curl -s localhost:8082/api/auth/version; echo  # {"service":"auth","version":"sh
 kill %1
 ```
 
-Through the Ingress (browser, Cloudflare Access login for dev/qa):
+Through the Ingress (browser, Cloudflare Access login for dev):
 - `https://cloud-dev.mohedine.dev/api/auth/version` → auth's JSON
 
 Prod (public, no Access):
@@ -179,10 +180,10 @@ curl -s https://cloud.mohedine.dev/api/auth/version; echo
 
 ### Promotion
 
-GitHub → **Actions → promote → Run workflow** → `qa`, then `prod` (approve).
-Then check `auth-qa` / `auth-prod` are **Healthy**:
+GitHub → **Actions → promote → Run workflow** (approve: it goes dev → prod).
+Then check `auth-prod` is **Healthy**:
 ```bash
-kubectl -n argocd get app auth-qa auth-prod
+kubectl -n argocd get app auth-prod
 ```
 
 ---
@@ -287,7 +288,7 @@ helm template auth deploy/charts/service -n mycloud-dev \
 
 Vault has one key per environment, 32 bytes each. Expect `32` three times and three different hashes:
 ```bash
-for e in dev qa prod; do
+for e in dev prod; do
   vault kv get -field=key secret/mycloud/$e/auth-totp | base64 -d | wc -c
   vault kv get -field=key secret/mycloud/$e/auth-totp | sha256sum
 done
@@ -295,7 +296,7 @@ done
 
 In the cluster: synced, and equal to Vault. Expect `SecretSynced True` and `OK` three times:
 ```bash
-for e in dev qa prod; do
+for e in dev prod; do
   kubectl -n mycloud-$e get externalsecret auth-totp
   a=$(vault kv get -field=key secret/mycloud/$e/auth-totp | sha256sum)
   b=$(kubectl -n mycloud-$e get secret auth-totp -o jsonpath='{.data.key}' | base64 -d | sha256sum)
@@ -580,14 +581,14 @@ unset PGPASSWORD
 | Argo `auth-*`: `Unable to resolve '$values/...'` | The second source (`ref: values`) is missing in the ApplicationSet, or a path typo |
 | CI `helm lint` / `helm template` fails with `… is required` | A value is missing in `deploy/services/<svc>/<env>/values.yaml` |
 | `promote` fails with `auth has no valid tag in dev` | Dev was never built; push a backend change or re-run the `backend` workflow |
-| `auth-qa` / `auth-prod` Degraded with `ImagePullBackOff` | Tag is still `sha-REPLACEME`; run the promote workflow |
+| `auth-prod` Degraded with `ImagePullBackOff` | Tag is still `sha-REPLACEME`; run the promote workflow |
 | `verify` returns 401 with a valid login | The cookie name must be `__Host-session`; the token is the cookie value, not the whole `Set-Cookie` line |
 | `verify` gives `X-User-Role: user` for an admin | Expected until the admin turns on 2FA: the effective role is `admin` only with 2FA, like `RequireAdmin` |
 | auth exits at start: `listen tcp :8081: bind: address already in use` | Locally another process uses 8081: set `INTERNAL_ADDR=:8091` |
 | `port-forward` fails for 8081 | The pod still runs an image without the internal listener: check the tag and `k -n mycloud-dev rollout status deploy/auth` |
 | `/api/deployments/_whoami` returns `404` through Traefik | deploy-api runs an image from before M7 PR 6 (check the tag), or its Ingress is missing: `k -n mycloud-dev get ingress` (the old `api` and its `/api/whoami` were removed in M7 PR 6) |
 | Every `/api/*` request returns `500` or `404` after the merge | Traefik can't find the Middleware: names must be `mycloud-<env>-forwardauth@kubernetescrd`; `k -n mycloud-dev get middleware`, `k -n kube-system logs deploy/traefik | grep -i middleware` |
-| `/api/*` in qa/prod gives `500` | auth there is older than M4 PR 1 and has no `:8081/verify`: promote auth |
+| `/api/*` in prod gives `500` | auth there is older than M4 PR 1 and has no `:8081/verify`: promote auth |
 | Pods become `0/1 Ready` after the policies | Probes blocked: the node must reach the pods. Check `k -n mycloud-dev describe pod <pod>`; as a quick fix remove `baseline-dev` and tell the policies about the node IPs |
 | auth `/readyz` fails, log `connect: connection timed out` to `db-rw` | The db policy doesn't match auth: check `k -n mycloud-dev get pods --show-labels` (auth must have `app.kubernetes.io/name=auth`) |
 | Traefik gets `504` / timeouts to auth or api | The Traefik label differs: `k -n kube-system get pods --show-labels`, then fix `networkPolicy.traefikLabels` and the api/postgres components |

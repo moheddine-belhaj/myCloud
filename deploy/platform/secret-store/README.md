@@ -3,7 +3,7 @@
 How the cluster reads secrets from Vault (on the VPS, Tailscale only).
 
 - `cluster-secret-store.yaml` – ClusterSecretStore `vault`: KV v2 at `secret/`, Kubernetes auth
-  (role `eso`). Usable only from `mycloud-dev|qa|prod`, `cloudflared` and `monitoring`.
+  (role `eso`). Usable only from `mycloud-dev|prod`, `cloudflared` and `monitoring`.
 - `cluster-secret-store-tenants.yaml` – ClusterSecretStore `vault-tenants` (M7 PR 4b): same Vault, role
   `eso-tenants`, read-only on `secret/tenants/*`. Usable only from namespaces labelled `mycloud.dev/tenant=true`.
 - `auth-delegator.yaml` – lets ESO's ServiceAccount call TokenReview, which Vault uses to verify
@@ -11,7 +11,7 @@ How the cluster reads secrets from Vault (on the VPS, Tailscale only).
 
 | Store | Vault role / policy | Reads | Used from |
 |---|---|---|---|
-| `vault` | `eso` | `secret/mycloud/*`, `secret/platform/*` | `mycloud-dev|qa|prod`, `cloudflared`, `monitoring` |
+| `vault` | `eso` | `secret/mycloud/*`, `secret/platform/*` | `mycloud-dev|prod`, `cloudflared`, `monitoring` |
 | `vault-tenants` | `eso-tenants` | `secret/tenants/*` | tenant namespaces only |
 
 Two stores, so neither side can reach the other's secrets even through a bug: the platform store can't read

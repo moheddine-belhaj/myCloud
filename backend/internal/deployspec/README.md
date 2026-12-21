@@ -87,7 +87,7 @@ services[0].port: must be between 1024 and 65535; wires[0]: a wire goes from a "
 ## Mapping to the charts
 
 `Render(spec, user, env, revision)` takes the owner from the session (ForwardAuth), never from the spec, the
-environment from the deployer (`""` in prod, `dev`, `qa`) and the revision from deploy-api (bumped on every
+environment from the deployer (`""` in prod, or `dev`) and the revision from deploy-api (bumped on every
 redeploy).
 
 The environment decides the names, the same in Go (`Namespace`, `Host`) and in both charts' helpers:
@@ -95,12 +95,12 @@ The environment decides the names, the same in Go (`Namespace`, `Host`) and in b
 | env | namespace | host |
 |---|---|---|
 | `""` (prod) | `t-<user>-<app>` | `<app>-<user>.mohedine.dev` |
-| `dev`, `qa` | `t-<env>-<user>-<app>` | `<app>-<user>-<env>.mohedine.dev` |
+| `dev` | `t-dev-<user>-<app>` | `<app>-<user>-dev.mohedine.dev` |
 
-Labels and Vault spell prod out (`EnvLabel`): the label `mycloud.dev/tenant-env` is `prod`, `dev` or `qa`, and the
-tenant's secrets live at `SecretPath` = `tenants/<prod|dev|qa>/<user>/<app>`.
+Labels and Vault spell prod out (`EnvLabel`): the label `mycloud.dev/tenant-env` is `prod` or `dev`, and the
+tenant's secrets live at `SecretPath` = `tenants/<prod|dev>/<user>/<app>`.
 
-So the dev, qa and prod deployers can never write the same tenant, and the host stays one level under
+So the dev and prod deployers can never write the same tenant, and the host stays one level under
 `mohedine.dev` (the Cloudflare certificate covers `*.mohedine.dev` only).
 
 | Spec | tenant-base | tenant-app |
