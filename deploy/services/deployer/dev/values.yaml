@@ -2,7 +2,7 @@
 # Only dev for now: qa and prod folders come with deploy-api (end of M7), then promote.yml copies tags.
 environment: dev
 image:
-  tag: sha-b2885ce
+  tag: sha-8c4ca23
 grpc:
   reflection: true # grpcurl can list the API in dev
 env:
