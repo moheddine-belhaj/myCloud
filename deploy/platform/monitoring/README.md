@@ -19,7 +19,7 @@ Three Argo CD apps in `deploy/argocd/platform.yaml`, all in namespace `monitorin
 | `alertmanager-telegram.externalsecret.yaml` | Telegram bot token and chat ID from Vault `secret/platform/alertmanager` (`bot-token`, `chat-id`) → Secret `alertmanager-telegram`, mounted into Alertmanager as files. |
 | `rules/` | MyCloud alert rules (`PrometheusRule`) and their promtool unit tests. See its README. |
 | `podmonitors.yaml` | Scrape Traefik (`kube-system`, port `metrics` 9100) and cloudflared (`cloudflared`, port `metrics` 2000). |
-| `dashboards/mycloud.json` | The MyCloud dashboard (environment picker, services, auth, edge, PostgreSQL, logs). Generated into the ConfigMap `grafana-dashboard-mycloud` (label `grafana_dashboard=1`), which Grafana's sidecar loads. Edit the JSON in Git: the dashboard is read-only in Grafana. |
+| `dashboards/mycloud.json` | The MyCloud dashboard (environment picker, services, auth, edge, PostgreSQL, deployments (M7: results, phase changes, time to running, live streams, deployer gRPC), logs). Generated into the ConfigMap `grafana-dashboard-mycloud` (label `grafana_dashboard=1`), which Grafana's sidecar loads. Edit the JSON in Git: the dashboard is read-only in Grafana. |
 | `kustomization.yaml` | Lists the manifests above and generates the dashboard ConfigMap. |
 
 What runs:

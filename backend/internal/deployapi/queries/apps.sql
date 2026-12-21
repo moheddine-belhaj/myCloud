@@ -30,12 +30,17 @@ WHERE app_id = @app_id AND revision = @revision;
 
 -- name: ListLiveApps :many
 SELECT a.name, a.owner_name, a.created_at, r.revision, r.status, r.status_message,
-       r.created_at AS updated_at, r.url
+       r.created_at AS updated_at, r.url,
+       COALESCE(e.phase, '')::text AS phase, COALESCE(e.message, '')::text AS phase_message
 FROM apps a
 JOIN LATERAL (
     SELECT revision, status, status_message, created_at, url
     FROM revisions WHERE app_id = a.id ORDER BY revision DESC LIMIT 1
 ) r ON true
+LEFT JOIN LATERAL (
+    SELECT phase, message FROM revision_events
+    WHERE app_id = a.id AND revision = r.revision ORDER BY id DESC LIMIT 1
+) e ON true
 WHERE a.owner_id = @owner_id AND a.deleted_at IS NULL
 ORDER BY a.name;
 

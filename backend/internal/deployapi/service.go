@@ -76,6 +76,7 @@ func (e *DeployerError) Error() string {
 type Deployer interface {
 	Apply(ctx context.Context, in *deployerv1.ApplyRequest, opts ...grpc.CallOption) (*deployerv1.ApplyResponse, error)
 	Delete(ctx context.Context, in *deployerv1.DeleteRequest, opts ...grpc.CallOption) (*deployerv1.DeleteResponse, error)
+	WatchStatus(ctx context.Context, in *deployerv1.WatchStatusRequest, opts ...grpc.CallOption) (grpc.ServerStreamingClient[deployerv1.WatchStatusResponse], error)
 }
 
 // Service holds deploy-api's logic; Handler exposes it over HTTP.
@@ -84,11 +85,18 @@ type Service struct {
 	q        *store.Queries
 	deployer Deployer
 	maxApps  int
+	metrics  *StatusMetrics
 }
 
-// NewService returns a Service with the default app limit.
+// NewService returns a Service with the default app limit and unregistered status metrics.
 func NewService(pool *pgxpool.Pool, deployer Deployer) *Service {
-	return &Service{pool: pool, q: store.New(pool), deployer: deployer, maxApps: DefaultMaxApps}
+	return &Service{pool: pool, q: store.New(pool), deployer: deployer, maxApps: DefaultMaxApps, metrics: NewStatusMetrics(nil)}
+}
+
+// WithMetrics sets the status metrics (registered by cmd/deploy-api).
+func (s *Service) WithMetrics(m *StatusMetrics) *Service {
+	s.metrics = m
+	return s
 }
 
 // WithMaxApps changes the number of live apps per user.
@@ -105,6 +113,8 @@ type Deployment struct {
 	Status        string          `json:"status"`
 	StatusMessage string          `json:"statusMessage,omitempty"`
 	URL           string          `json:"url,omitempty"`
+	Phase         string          `json:"phase,omitempty"`
+	PhaseMessage  string          `json:"phaseMessage,omitempty"`
 	CreatedAt     time.Time       `json:"createdAt"`
 	UpdatedAt     time.Time       `json:"updatedAt"`
 	Spec          json.RawMessage `json:"spec,omitempty"`
@@ -210,7 +220,8 @@ func (s *Service) List(ctx context.Context, who identity.Identity) ([]Deployment
 	out := make([]Deployment, 0, len(rows))
 	for _, r := range rows {
 		d := Deployment{App: r.Name, Owner: r.OwnerName, Revision: r.Revision, Status: r.Status,
-			StatusMessage: r.StatusMessage, URL: r.Url, CreatedAt: r.CreatedAt.Time, UpdatedAt: r.UpdatedAt.Time}
+			StatusMessage: r.StatusMessage, URL: r.Url, Phase: r.Phase, PhaseMessage: r.PhaseMessage,
+			CreatedAt: r.CreatedAt.Time, UpdatedAt: r.UpdatedAt.Time}
 		out = append(out, d)
 	}
 	return out, nil
@@ -241,6 +252,13 @@ func (s *Service) Get(ctx context.Context, who identity.Identity, name string) (
 		StatusMessage: latest.StatusMessage, URL: latest.Url, CreatedAt: app.CreatedAt.Time, UpdatedAt: latest.CreatedAt.Time, Spec: latest.Spec}
 	for _, r := range revs {
 		d.Revisions = append(d.Revisions, RevisionInfo{Revision: r.Revision, Status: r.Status, StatusMessage: r.StatusMessage, CreatedAt: r.CreatedAt.Time})
+	}
+	last, err := s.q.LastPhase(ctx, store.LastPhaseParams{AppID: app.ID, Revision: latest.Revision})
+	switch {
+	case err == nil:
+		d.Phase, d.PhaseMessage = last.Phase, last.Message
+	case !errors.Is(err, pgx.ErrNoRows):
+		return Deployment{}, fmt.Errorf("last phase: %w", err)
 	}
 	return d, nil
 }

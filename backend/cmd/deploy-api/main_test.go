@@ -143,6 +143,16 @@ func TestEndToEndWithRealDeployer(t *testing.T) {
 	if rec := post(shop + `}`); rec.Code != http.StatusAccepted {
 		t.Fatalf("redeploy with the stored secret = %d %s, want 202", rec.Code, rec.Body)
 	}
+
+	r := httptest.NewRequest(http.MethodGet, "/api/deployments/demo/events?until=final", nil)
+	r.Header.Set(identity.HeaderUserID, uid)
+	r.Header.Set(identity.HeaderUserRole, identity.RoleUser)
+	r.Header.Set(identity.HeaderUserName, "mohedine")
+	ev := httptest.NewRecorder()
+	h.ServeHTTP(ev, r)
+	if ev.Code != http.StatusOK || !strings.Contains(ev.Body.String(), `"phase":"deleted"`) {
+		t.Fatalf("events through the real deployer = %d %s, want the stream with deleted (the recording API has no Applications)", ev.Code, ev.Body)
+	}
 }
 
 // TestMaxApps checks MAX_APPS_PER_USER.

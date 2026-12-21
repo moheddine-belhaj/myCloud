@@ -57,7 +57,8 @@ func maxApps(getenv func(string) string) (int, error) {
 	return n, nil
 }
 
-// run starts the server; migrations run in the background and /readyz waits for them.
+// run starts the server; migrations and the status follower run in the background, /readyz
+// waits for the migrations.
 func run(getenv func(string) string) error {
 	cfg, err := config.Load()
 	if err != nil {
@@ -88,7 +89,8 @@ func run(getenv func(string) string) error {
 		return err
 	}
 	defer conn.Close()
-	svc := deployapi.NewService(pool, client).WithMaxApps(limit)
+	svc := deployapi.NewService(pool, client).WithMaxApps(limit).WithMetrics(deployapi.NewStatusMetrics(reg.Registerer()))
+	go svc.RunFollower(ctx)
 	srv := &http.Server{
 		Addr:              cfg.Addr,
 		Handler:           reg.Instrument(newMux(deployapi.NewHandler(svc, version), database.Checker{Pool: pool}, migrator)),

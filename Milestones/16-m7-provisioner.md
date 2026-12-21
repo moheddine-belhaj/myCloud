@@ -33,7 +33,7 @@ sequenceDiagram
 | 5a | Live status in the deployer: `WatchStatus` from Applications and tenant pods |
 | 5b | Live status for users: SSE in deploy-api, phase history, metrics, alerts, Grafana row |
 | 6 | Cleanup: `/api/whoami` moves to deploy-api, the old `api` app is removed |
-| 7 | qa and prod: deploy-api and deployer in every environment, demo tenant moves to the prod deployer, isolation test on a deployer-made tenant |
+| 7 | prod, and no more qa: remove the qa environment, promote dev → prod, deploy-api and deployer in prod, demo tenant moves to the prod deployer, isolation test on a deployer-made tenant |
 
 ## PR 1: deployment spec v1 ✅
 
@@ -263,7 +263,7 @@ Done when: the demo with `GREETING` as a secret shows it on its page, a redeploy
 value restarts the pod with it, the deployer can't read it back from Vault, another tenant's path is refused, and
 `DELETE` removes the Vault entry. Steps: [Troubleshooting/deployer.md](../Troubleshooting/deployer.md#5-m7-pr-4b-secrets-and-pinned-charts).
 
-## PR 5a: live status in the deployer
+## PR 5a: live status in the deployer ✅
 
 ```mermaid
 flowchart LR
@@ -295,3 +295,36 @@ for both. The build is the long part (clone, `npm ci`), so it's the one users wa
 
 Done when grpcurl on `WatchStatus` shows pending → building → starting → running during a deploy, and deleted
 after a delete. Steps: [Troubleshooting/deployer.md](../Troubleshooting/deployer.md#6-m7-pr-5a-live-status-watchstatus).
+
+## PR 5b: live status for users
+
+```mermaid
+flowchart LR
+  B[browser<br/>EventSource] -->|GET …/events| A[deploy-api]
+  A -->|history| DB[(revision_events)]
+  A -->|WatchStatus| D[deployer]
+  F[status follower<br/>one replica, advisory lock] -->|WatchStatus per app| D
+  F -->|each change| DB
+  A -->|phase in list and GET| B
+```
+
+1. **`GET /api/deployments/{name}/events`** (Server-Sent Events): the latest revision's recorded phases, then
+   live ones from `WatchStatus`, each change once, `: ping` every 15 s, reconnecting to the deployer with backoff.
+   `?until=final` closes after running/failed/deleted (curl, Postman). No write timeout on this route, no
+   buffering headers.
+2. **Status follower**: one replica (Postgres advisory lock on a dedicated connection) follows every live app
+   with an applied revision and writes each phase change to `revision_events` (migration `00003`). The list and
+   `GET` show `phase` and `phaseMessage`, also with nobody watching, and a later crash shows as `failed`.
+3. **Metrics, alerts, dashboard**: open streams, phase changes, time to running, follower leader, followed apps;
+   alerts `MyCloudDeployFailures`, `MyCloudDeployerUnreachable`, `MyCloudStatusFollowerDown`, and
+   `MyCloudSlowRequests` leaves `/events` out; a "Deployments (M7)" row in the MyCloud dashboard.
+4. **Postman**: "Events until running" follows the deploy in folder 4 and checks building → running, each change
+   once; `GET` checks the recorded phase.
+5. **Tests**: SSE format, order, dedupe and `until=final`; refusals (other user 404, bad query 400, no session
+   401); heartbeat over a real connection; the follower recording, showing phases in list and `GET`, holding and
+   releasing the lock, metrics; end to end with the real deployer over gRPC streaming; rule tests for the three
+   new alerts and the excluded route (promtool).
+
+Done when `curl -sN …/events?until=final` shows a deploy from pending to running as it happens, the list shows
+`running` afterwards without anyone watching, and the dashboard row fills. Steps:
+[Troubleshooting/deploy-api.md](../Troubleshooting/deploy-api.md#3b-live-status-m7-pr-5b).

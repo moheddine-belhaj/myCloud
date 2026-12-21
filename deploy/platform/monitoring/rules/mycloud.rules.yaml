@@ -37,7 +37,7 @@ spec:
         - alert: MyCloudSlowRequests
           expr: |
             histogram_quantile(0.95,
-              sum by (le, namespace, service) (rate(mycloud_http_request_duration_seconds_bucket{route!~"GET /(healthz|readyz)"}[10m]))
+              sum by (le, namespace, service) (rate(mycloud_http_request_duration_seconds_bucket{route!~"GET /(healthz|readyz)|.*/events"}[10m]))
             ) > 2
           for: 15m
           labels:
@@ -72,6 +72,33 @@ spec:
           annotations:
             summary: "{{ $labels.service }} in {{ $labels.namespace }} uses {{ $value | humanizePercentage }} of its DB connections"
             description: "Requests will start waiting for a connection. Look for slow queries or raise the pool size."
+
+        # M7 PR 5b: deployments. /events streams (SSE) stay open for minutes, so the latency
+        # alert above leaves them out.
+        - alert: MyCloudDeployFailures
+          expr: sum by (namespace) (increase(mycloud_deploy_api_phase_changes_total{phase="failed"}[30m])) >= 3
+          labels:
+            severity: warning
+          annotations:
+            summary: "{{ $value | printf \"%.0f\" }} deployments failed in 30 minutes in {{ $labels.namespace }}"
+            description: "Builds or apps keep failing. A single user's broken repo is normal; many at once point at the platform (npm registry, GitHub, chart release). Loki: {namespace=\"{{ $labels.namespace }}\", app=\"deploy-api\"} |= \"phase\" |= \"failed\"."
+
+        - alert: MyCloudDeployerUnreachable
+          expr: sum by (namespace) (increase(mycloud_deploy_api_deployer_calls_total{code=~"Unavailable|DeadlineExceeded"}[10m])) >= 3
+          labels:
+            severity: critical
+          annotations:
+            summary: "deploy-api can't reach the deployer in {{ $labels.namespace }}"
+            description: "Deploys and deletes answer 503. Check the deployer pod, its Kubernetes and Vault access: k -n {{ $labels.namespace }} logs deploy/deployer."
+
+        - alert: MyCloudStatusFollowerDown
+          expr: max by (namespace) (mycloud_deploy_api_status_follower_leader) == 0
+          for: 10m
+          labels:
+            severity: warning
+          annotations:
+            summary: "No deploy-api replica follows the apps' phases in {{ $labels.namespace }}"
+            description: "Phases in the app list stop updating (live streams still work). The follower retries the Postgres lock every 30 s: check deploy-api's database and its log for \"status follower\"."
 
     - name: mycloud.platform
       rules:

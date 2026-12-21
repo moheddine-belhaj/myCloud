@@ -136,3 +136,77 @@ tests:
             exp_annotations:
               summary: "Disk / on worker1 is 90% full"
               description: "Above 80 % for 15 minutes. Usual suspects: old container images (k3s crictl rmi --prune), Prometheus or Loki volumes."
+
+  - name: three failed deployments in 30 minutes
+    interval: 1m
+    input_series:
+      - series: 'mycloud_deploy_api_phase_changes_total{namespace="mycloud-dev", service="deploy-api", phase="failed"}'
+        values: '0 0 1 1 1 2 2 2 3 3 3 3'
+      - series: 'mycloud_deploy_api_phase_changes_total{namespace="mycloud-prod", service="deploy-api", phase="failed"}'
+        values: '0 0 1 1 1 1 1 1 1 1 1 1'
+    alert_rule_test:
+      - eval_time: 6m
+        alertname: MyCloudDeployFailures
+        exp_alerts: []
+      - eval_time: 10m
+        alertname: MyCloudDeployFailures
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+              namespace: mycloud-dev
+            exp_annotations:
+              summary: "3 deployments failed in 30 minutes in mycloud-dev"
+              description: "Builds or apps keep failing. A single user's broken repo is normal; many at once point at the platform (npm registry, GitHub, chart release). Loki: {namespace=\"mycloud-dev\", app=\"deploy-api\"} |= \"phase\" |= \"failed\"."
+
+  - name: deployer unreachable
+    interval: 1m
+    input_series:
+      - series: 'mycloud_deploy_api_deployer_calls_total{namespace="mycloud-dev", service="deploy-api", method="Apply", code="Unavailable"}'
+        values: '0 1 2 3 4 4 4'
+      - series: 'mycloud_deploy_api_deployer_calls_total{namespace="mycloud-dev", service="deploy-api", method="Apply", code="OK"}'
+        values: '0+5x6'
+    alert_rule_test:
+      - eval_time: 5m
+        alertname: MyCloudDeployerUnreachable
+        exp_alerts:
+          - exp_labels:
+              severity: critical
+              namespace: mycloud-dev
+            exp_annotations:
+              summary: "deploy-api can't reach the deployer in mycloud-dev"
+              description: "Deploys and deletes answer 503. Check the deployer pod, its Kubernetes and Vault access: k -n mycloud-dev logs deploy/deployer."
+
+  - name: status follower down only after 10 minutes, and not with one leader of two
+    interval: 1m
+    input_series:
+      - series: 'mycloud_deploy_api_status_follower_leader{namespace="mycloud-dev", service="deploy-api", pod="deploy-api-a"}'
+        values: '1 1 0x15'
+      - series: 'mycloud_deploy_api_status_follower_leader{namespace="mycloud-prod", service="deploy-api", pod="deploy-api-b"}'
+        values: '0x16'
+      - series: 'mycloud_deploy_api_status_follower_leader{namespace="mycloud-prod", service="deploy-api", pod="deploy-api-c"}'
+        values: '1x16'
+    alert_rule_test:
+      - eval_time: 8m
+        alertname: MyCloudStatusFollowerDown
+        exp_alerts: []
+      - eval_time: 14m
+        alertname: MyCloudStatusFollowerDown
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+              namespace: mycloud-dev
+            exp_annotations:
+              summary: "No deploy-api replica follows the apps' phases in mycloud-dev"
+              description: "Phases in the app list stop updating (live streams still work). The follower retries the Postgres lock every 30 s: check deploy-api's database and its log for \"status follower\"."
+
+  - name: open event streams don't count as slow requests
+    interval: 1m
+    input_series:
+      - series: 'mycloud_http_request_duration_seconds_bucket{namespace="mycloud-dev", service="deploy-api", method="GET", route="GET /api/deployments/{name}/events", le="5"}'
+        values: '0x30'
+      - series: 'mycloud_http_request_duration_seconds_bucket{namespace="mycloud-dev", service="deploy-api", method="GET", route="GET /api/deployments/{name}/events", le="+Inf"}'
+        values: '0+10x30'
+    alert_rule_test:
+      - eval_time: 30m
+        alertname: MyCloudSlowRequests
+        exp_alerts: []

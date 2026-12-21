@@ -54,6 +54,7 @@ func (h *Handler) Routes(mux *http.ServeMux) {
 	mux.Handle("GET /api/deployments", identity.Require(http.HandlerFunc(h.list)))
 	mux.Handle("POST /api/deployments", identity.Require(http.HandlerFunc(h.deploy)))
 	mux.Handle("GET /api/deployments/{name}", identity.Require(http.HandlerFunc(h.get)))
+	mux.Handle("GET /api/deployments/{name}/events", identity.Require(http.HandlerFunc(h.events)))
 	mux.Handle("DELETE /api/deployments/{name}", identity.Require(http.HandlerFunc(h.delete)))
 }
 

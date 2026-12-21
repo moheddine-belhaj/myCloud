@@ -42,3 +42,12 @@ type Revision struct {
 	StatusMessage string
 	Url           string
 }
+
+type RevisionEvent struct {
+	ID       int64
+	AppID    uuid.UUID
+	Revision int32
+	Phase    string
+	Message  string
+	At       pgtype.Timestamptz
+}
