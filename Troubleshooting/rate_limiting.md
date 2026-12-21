@@ -72,7 +72,7 @@ Through the real Traefik, 40 parallel requests from one "IP":
 ```bash
 k -n kube-system port-forward svc/traefik 8000:80
 seq 40 | xargs -P 20 -I{} curl -s -o /dev/null -w '%{http_code}\n' \
-  -H 'Host: cloud-dev.mohedine.dev' -H 'CF-Connecting-IP: 198.51.100.50' localhost:8000/version | sort | uniq -c
+  -H 'Host: cloud-dev.mohedine.dev' -H 'CF-Connecting-IP: 198.51.100.50' localhost:8000/api/auth/version | sort | uniq -c
 # about 20 × 200 (the burst), the rest 429
 ```
 

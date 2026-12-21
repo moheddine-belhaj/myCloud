@@ -116,3 +116,22 @@ curl -s localhost:9091/metrics | grep -E 'status_follower_leader|followed_apps|p
 | `/events` cut after 30 s | The server's write timeout | The handler lifts it for this route; a proxy or a wrapper `ResponseWriter` without `Unwrap` would stop that |
 | List shows no `phase`, `revision_events` empty | No replica follows | Log `status follower`; metric `mycloud_deploy_api_status_follower_leader` 0 on every pod: database reachable? Alert `MyCloudStatusFollowerDown` |
 | `phase` stuck while the app changed | The follower's stream to the deployer broke | Log `watch status: reconnecting` (it retries with backoff up to 30 s); deployer healthy? |
+
+## 5. M7 PR 6: the old api is gone
+
+After the merge (Argo CD needs a minute to notice the folders are gone):
+
+```bash
+k -n argocd get applications | grep -E '^api-' || echo "no api-* Applications"
+for ns in mycloud-dev mycloud-qa mycloud-prod; do
+  k -n $ns get deploy,svc,ingress,servicemonitor,networkpolicy -l app.kubernetes.io/name=api 2>/dev/null
+done                                                              # nothing listed
+k -n argocd get applications | grep -vE 'Synced +Healthy'         # only the header line
+k -n monitoring get pods -l app.kubernetes.io/name=prometheus     # no MyCloudTargetDown for api afterwards
+curl -s -H "$H" -H "$C" localhost:8000/api/deployments/_whoami    # {"userId":…,"role":…,"name":"mohedine"}
+curl -s -H "$H" localhost:8000/api/deployments/_whoami            # 401 from auth
+curl -s -o /dev/null -w '%{http_code}\n' -H "$H" localhost:8000/api/whoami   # 404: the old route is gone
+```
+
+If an `api` object stays behind (an Application deleted without its finalizer leaves its objects), remove it by
+label: `k -n mycloud-<env> delete deploy,svc,ingress,servicemonitor,networkpolicy -l app.kubernetes.io/name=api`.

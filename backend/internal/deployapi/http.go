@@ -51,6 +51,7 @@ type errorResponse struct {
 func (h *Handler) Routes(mux *http.ServeMux) {
 	mux.HandleFunc("GET /api/deployments/_version", h.versionInfo)
 	mux.HandleFunc("GET /api/deployments/_schema", h.schema)
+	mux.Handle("GET /api/deployments/_whoami", identity.Require(http.HandlerFunc(whoami)))
 	mux.Handle("GET /api/deployments", identity.Require(http.HandlerFunc(h.list)))
 	mux.Handle("POST /api/deployments", identity.Require(http.HandlerFunc(h.deploy)))
 	mux.Handle("GET /api/deployments/{name}", identity.Require(http.HandlerFunc(h.get)))
@@ -214,4 +215,12 @@ func writeJSON(w http.ResponseWriter, status int, v any) {
 	w.Header().Set("Cache-Control", "no-store")
 	w.WriteHeader(status)
 	_ = json.NewEncoder(w).Encode(v)
+}
+
+// whoami answers the identity ForwardAuth attached to the request: a check that strip-identity
+// and forwardauth work (M4), here since the old api service is gone (M7 PR 6).
+func whoami(w http.ResponseWriter, r *http.Request) {
+	id, _ := identity.FromContext(r.Context())
+	w.Header().Set("Cache-Control", "no-store")
+	writeJSON(w, http.StatusOK, id)
 }

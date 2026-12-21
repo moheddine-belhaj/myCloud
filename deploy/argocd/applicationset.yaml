@@ -14,7 +14,7 @@ spec:
           - path: deploy/apps/*/overlays/*
   template:
     metadata:
-      # deploy/apps/<service>/overlays/<env>  →  e.g. api-dev
+      # deploy/apps/<app>/overlays/<env>  →  e.g. postgres-dev
       name: '{{ index .path.segments 2 }}-{{ .path.basename }}'
     spec:
       project: mycloud

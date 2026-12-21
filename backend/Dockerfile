@@ -8,7 +8,7 @@ RUN go mod download
 COPY . .
 ARG VERSION=dev
 # Which binary to build: api, auth, ... 
-ARG SERVICE=api
+ARG SERVICE=auth
 RUN CGO_ENABLED=0 GOOS=linux GOARCH=amd64 \
     go build -trimpath -ldflags="-s -w -X main.version=${VERSION}" \
     -o /out/app ./cmd/${SERVICE}

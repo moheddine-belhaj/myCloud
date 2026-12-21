@@ -78,10 +78,10 @@ alloy:
         forward_to = [loki.process.pods.receiver]
       }
 
-      // auth and api log JSON (slog): turn "level" into a label for fast error queries.
+      // The Go services log JSON (slog): turn "level" into a label for fast error queries.
       loki.process "pods" {
         stage.match {
-          selector = "{namespace=~\"mycloud-.*\", app=~\"auth|api\"}"
+          selector = "{namespace=~\"mycloud-.*\", app=~\"auth|deploy-api|deployer\"}"
 
           stage.json {
             expressions = { level = "level" }
