@@ -7,14 +7,14 @@ import (
 // Domain is the parent domain of every tenant host: <app>-<user>.<Domain>.
 const Domain = "mohedine.dev"
 
-// Environments a deployer can own tenants for: "" is prod (t-<user>-<app>); dev and qa
-// prefix the namespace and suffix the host, so three deployers never touch the same tenant.
-var Environments = []string{"", "dev", "qa"}
+// Environments a deployer can own tenants for: "" is prod (t-<user>-<app>); dev prefixes the
+// namespace and suffixes the host, so the two deployers never touch the same tenant.
+var Environments = []string{"", "dev"}
 
-// CheckEnvironment refuses anything but "", dev or qa.
+// CheckEnvironment refuses anything but "" or dev (qa was removed in M7 PR 7a).
 func CheckEnvironment(env string) error {
 	if !slices.Contains(Environments, env) {
-		return Errors{{Path: "environment", Message: `must be "", "dev" or "qa"`}}
+		return Errors{{Path: "environment", Message: `must be "" or "dev"`}}
 	}
 	return nil
 }
@@ -44,7 +44,7 @@ func EnvLabel(env string) string {
 }
 
 // SecretPath is where a tenant's secret values live in Vault's KV engine, the same as the
-// tenant-app chart's helper: tenants/<dev|qa|prod>/<user>/<app>. One entry, one field per secret.
+// tenant-app chart's helper: tenants/<dev|prod>/<user>/<app>. One entry, one field per secret.
 func SecretPath(user, app, env string) string {
 	return "tenants/" + EnvLabel(env) + "/" + user + "/" + app
 }

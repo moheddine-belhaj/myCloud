@@ -33,7 +33,7 @@ to the API server with that same token, so Vault stores no long-lived reviewer t
 
 ## The rules
 
-The policy only matches requests from `system:serviceaccount:mycloud-(dev|qa|prod):deployer`; Argo CD's own
+The policy only matches requests from `system:serviceaccount:mycloud-(dev|prod):deployer`; Argo CD's own
 updates and admins are not affected.
 
 | Rule | Stops |

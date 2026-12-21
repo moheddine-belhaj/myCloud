@@ -195,7 +195,7 @@ export VAULT_TOKEN=$(k -n mycloud-dev create token deployer --duration=10m \
 printf 'probe' | vault kv put secret/tenants/dev/mohedine/probe TOKEN=-   # Success: version 1
 vault kv get secret/tenants/dev/mohedine/probe                           # permission denied: can't read values
 vault kv metadata get secret/tenants/dev/mohedine/probe                  # works: versions only
-printf 'probe' | vault kv put secret/tenants/qa/mohedine/probe TOKEN=-    # permission denied: other environment
+printf 'probe' | vault kv put secret/tenants/prod/mohedine/probe TOKEN=-  # permission denied: other environment
 vault kv get secret/mycloud/dev/deploy-db                                # permission denied: platform secrets
 vault kv metadata delete secret/tenants/dev/mohedine/probe               # Success: cleanup
 unset VAULT_TOKEN

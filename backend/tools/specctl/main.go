@@ -69,7 +69,7 @@ func render(args []string, stdin io.Reader, stdout io.Writer) error {
 	fs := flag.NewFlagSet("render", flag.ContinueOnError)
 	user := fs.String("user", "", "owner of the app (from the session in deploy-api)")
 	revision := fs.String("revision", "1", "rollout revision")
-	env := fs.String("env", "", `platform environment: "" (prod), dev or qa`)
+	env := fs.String("env", "", `platform environment: "" (prod) or dev`)
 	chart := fs.String("chart", "all", "app, base or all")
 	if err := fs.Parse(args); err != nil {
 		return err

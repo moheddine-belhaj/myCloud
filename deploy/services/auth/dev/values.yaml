@@ -1,4 +1,4 @@
-# auth in dev. image.tag is written by CI (dev) / promote.yml (qa, prod): don't edit by hand.
+# auth in dev. image.tag is written by CI (dev) / promote.yml (prod): don't edit by hand.
 environment: dev
 image:
   tag: sha-62b976b

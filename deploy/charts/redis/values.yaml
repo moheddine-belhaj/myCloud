@@ -1,5 +1,5 @@
 # Defaults for every environment; deploy/data/redis/<env>/values.yaml overrides. See README.md.
-environment: ""            # dev | qa | prod (required)
+environment: ""            # dev | prod (required)
 
 image:
   repository: redis

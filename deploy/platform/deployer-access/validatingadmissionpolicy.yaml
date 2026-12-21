@@ -18,7 +18,7 @@ spec:
     # Only requests of a MyCloud deployer; Argo CD and admins are not affected.
     - name: deployer-only
       expression: >-
-        request.userInfo.username.matches('^system:serviceaccount:mycloud-(dev|qa|prod):deployer$')
+        request.userInfo.username.matches('^system:serviceaccount:mycloud-(dev|prod):deployer$')
   variables:
     - name: deleting
       expression: request.operation == 'DELETE'

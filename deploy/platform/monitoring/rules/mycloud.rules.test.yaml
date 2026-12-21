@@ -51,7 +51,7 @@ tests:
   - name: 5xx ignored when there is almost no traffic
     interval: 1m
     input_series:
-      - series: 'mycloud_http_requests_total{namespace="mycloud-qa", service="api", method="GET", route="GET /api/whoami", code="500"}'
+      - series: 'mycloud_http_requests_total{namespace="mycloud-dev", service="api", method="GET", route="GET /api/whoami", code="500"}'
         values: '0+1x30'
     alert_rule_test:
       - eval_time: 20m

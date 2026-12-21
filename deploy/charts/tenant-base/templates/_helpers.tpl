@@ -1,4 +1,4 @@
-{{/* Namespace of the tenant app: t-<user>-<app>, or t-<env>-<user>-<app> for a dev/qa tenant. */}}
+{{/* Namespace of the tenant app: t-<user>-<app>, or t-dev-<user>-<app> for a dev tenant. */}}
 {{- define "tenant.namespace" -}}
 {{- $base := printf "%s-%s" (required "user is required" .Values.user) (required "app is required" .Values.app) -}}
 {{- if .Values.environment -}}

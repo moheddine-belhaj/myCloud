@@ -1,5 +1,5 @@
 # deploy-api in dev. image.tag is written by CI (dev): don't edit by hand.
-# Only dev for now, like the deployer; qa and prod folders come at the end of M7.
+# Only dev for now, like the deployer; the prod folder comes with M7 PR 7b.
 environment: dev
 image:
   tag: sha-62b976b

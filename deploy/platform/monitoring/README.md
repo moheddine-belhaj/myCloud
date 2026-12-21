@@ -1,6 +1,6 @@
 # monitoring
 
-Metrics and logs for the whole cluster: one stack for dev, qa and prod (told apart by the `namespace` label).
+Metrics and logs for the whole cluster: one stack for dev and prod (told apart by the `namespace` label).
 Three Argo CD apps in `deploy/argocd/platform.yaml`, all in namespace `monitoring`:
 
 | App | Sources |

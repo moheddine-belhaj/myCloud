@@ -1,25 +1,21 @@
 name: promote
 
+# dev → prod (M7 PR 7a: qa is gone). Prod runs exactly the images and the tenant chart release
+# tested in dev; the GitHub environment "prod" asks for approval before this job runs.
 on:
   workflow_dispatch:
-    inputs:
-      target:
-        description: Environment to promote to (qa takes dev's versions, prod takes qa's)
-        type: choice
-        options: [qa, prod]
-        required: true
 
 concurrency: gitops-write
 
 jobs:
   promote:
     runs-on: ubuntu-latest
-    environment: ${{ inputs.target }}
+    environment: prod
     permissions:
       contents: read
     env:
       IMAGE_PREFIX: ghcr.io/${{ github.repository_owner }}/mycloud
-      TARGET: ${{ inputs.target }}
+      TARGET: prod
     steps:
       - uses: actions/checkout@v5
         with:
@@ -29,7 +25,7 @@ jobs:
         id: promote
         run: |
           set -euo pipefail
-          case "$TARGET" in qa) from=dev ;; prod) from=qa ;; esac
+          from=dev
           summary=""
 
           check() {   # $1=service $2=tag
@@ -52,7 +48,7 @@ jobs:
           for v in deploy/services/*/$from/values.yaml; do
             svc=$(echo "$v" | cut -d/ -f3)
             if [ ! -f "deploy/services/$svc/$TARGET/values.yaml" ]; then
-              echo "::notice::$svc has no $TARGET folder yet: not promoted"   # e.g. deployer until deploy-api exists
+              echo "::notice::$svc has no $TARGET folder yet: not promoted"   # deployer, deploy-api until M7 PR 7b
               continue
             fi
             tag=$(yq '.image.tag' "$v")
@@ -60,6 +56,13 @@ jobs:
             yq -i ".image.tag = \"$tag\"" "deploy/services/$svc/$TARGET/values.yaml"
             summary="$summary $svc=$tag"
           done
+
+          # Tenant chart release the dev deployer runs (tenant-charts workflow, M7 PR 4b)
+          charts=$(yq '.env.TENANT_CHART_REVISION // ""' deploy/services/deployer/$from/values.yaml)
+          if [ -f "deploy/services/deployer/$TARGET/values.yaml" ] && [[ "$charts" == tenant-charts-v* ]]; then
+            CHARTS="$charts" yq -i '.env.TENANT_CHART_REVISION = strenv(CHARTS)' "deploy/services/deployer/$TARGET/values.yaml"
+            summary="$summary charts=$charts"
+          fi
 
           echo "Promoting $from → $TARGET:$summary"
           echo "from=$from" >> "$GITHUB_OUTPUT"

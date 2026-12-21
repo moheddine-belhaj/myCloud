@@ -1,6 +1,6 @@
 # cloudflared
 
-Runs the Cloudflare Tunnel inside the cluster. One tunnel serves dev, qa and prod.
+Runs the Cloudflare Tunnel inside the cluster. One tunnel serves dev and prod.
 
 - `namespace.yaml` – the namespace it lives in.
 - `deployment.yaml` – the cloudflared pods (2 replicas, one per node).

@@ -16,7 +16,7 @@ tenants by accident. `TENANT_CHARTS_VERSION` holds the release version (`X.Y.Z`)
    CI (`.github/workflows/tenant-charts.yml`) fails otherwise, or when the tag already exists.
 2. After the merge CI tags that commit `tenant-charts-v<version>` and writes the tag into
    `deploy/services/deployer/dev/values.yaml` (`TENANT_CHART_REVISION`), like it writes image tags.
-3. Every Application the dev deployer writes or rewrites then uses the new tag. qa and prod follow with promote
+3. Every Application the dev deployer writes or rewrites then uses the new tag. prod follows with promote
    (M7 PR 7).
 
 Change the charts and the deployer in the same PR when the deployer sends new values: the tag is made from that

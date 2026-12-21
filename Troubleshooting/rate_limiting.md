@@ -98,7 +98,7 @@ Cloudflare dashboard → zone `mohedine.dev` → **Security → WAF → Rate lim
 | Field | Value |
 |---|---|
 | Rule name | `mycloud login and register` |
-| Expression (Edit expression) | `(http.host in {"cloud.mohedine.dev" "cloud-qa.mohedine.dev" "cloud-dev.mohedine.dev"} and (starts_with(http.request.uri.path, "/api/auth/login") or http.request.uri.path eq "/api/auth/register"))` |
+| Expression (Edit expression) | `(http.host in {"cloud.mohedine.dev" "cloud-dev.mohedine.dev"} and (starts_with(http.request.uri.path, "/api/auth/login") or http.request.uri.path eq "/api/auth/register"))` |
 | With the same characteristics | IP |
 | When rate exceeds | 10 requests per 10 seconds |
 | Then take action | Block, for 10 seconds |

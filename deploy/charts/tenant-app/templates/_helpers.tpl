@@ -17,7 +17,7 @@
 {{- end -}}
 {{- end -}}
 
-{{/* Vault KV path of the tenant's secrets: tenants/<dev|qa|prod>/<user>/<app>. Same as deployspec.SecretPath;
+{{/* Vault KV path of the tenant's secrets: tenants/<dev|prod>/<user>/<app>. Same as deployspec.SecretPath;
      the admission policy tenant-external-secrets only allows this path in the tenant's namespace. */}}
 {{- define "tenant-app.secretPath" -}}
 {{- printf "tenants/%s/%s/%s" (.Values.environment | default "prod") .Values.user .Values.app -}}

@@ -1,6 +1,6 @@
 # Redis (M4 PR 3)
 
-Redis holds the rate-limit counters of auth. Chart: `deploy/charts/redis` (design in its README), values: `deploy/data/redis/`, apps: `redis-dev`, `redis-qa`, `redis-prod`.
+Redis holds the rate-limit counters of auth. Chart: `deploy/charts/redis` (design in its README), values: `deploy/data/redis/`, apps: `redis-dev`, `redis-prod`.
 
 ## 1. Create the passwords in Vault (once)
 
@@ -9,7 +9,7 @@ Redis holds the rate-limit counters of auth. Chart: `deploy/charts/redis` (desig
 ```bash
 export VAULT_ADDR=https://vault.mohedine.dev:8200
 vault login
-for e in dev qa prod; do
+for e in dev prod; do
   openssl rand -hex 32 | tr -d '\n' | vault kv put secret/mycloud/$e/redis password=-
 done
 vault kv get -format=json secret/mycloud/dev/redis | jq '.data.data | keys'   # ["password"]
@@ -19,7 +19,7 @@ vault kv get -format=json secret/mycloud/dev/redis | jq '.data.data | keys'   # 
 
 ```bash
 k apply -f deploy/argocd/applicationset-data.yaml
-k -n argocd get applications | grep redis          # redis-dev, redis-qa, redis-prod: Synced, Healthy
+k -n argocd get applications | grep redis          # redis-dev, redis-prod: Synced, Healthy
 ```
 
 ## 3. Check the deployment

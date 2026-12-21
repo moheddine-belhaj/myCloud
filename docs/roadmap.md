@@ -141,16 +141,17 @@ sequenceDiagram
 
 ## Environments and tenants
 
-dev, qa and prod are platform environments. Each runs its own `deploy-api` and `deployer`, in one cluster, so
-the deployers must never touch each other's tenants:
+dev and prod are platform environments (qa was removed in M7 PR 7a: on two small nodes it cost more than it
+gave). Each runs its own `deploy-api` and `deployer`, in one cluster, so the deployers must never touch each
+other's tenants:
 
 | Platform env | Tenant namespace | Tenant host |
 |---|---|---|
 | prod | `t-<user>-<app>` | `<app>-<user>.mohedine.dev` |
-| qa | `t-qa-<user>-<app>` | `<app>-<user>-qa.mohedine.dev` |
 | dev | `t-dev-<user>-<app>` | `<app>-<user>-dev.mohedine.dev` |
 
-`dev`, `qa` and `prod` are reserved user names in `tenant-base`, so no real user collides with a prefix.
+`dev` and `prod` (and `qa`, kept reserved) are reserved user names in `tenant-base`, so no real user collides
+with a prefix.
 Promoting the platform (`promote.yml`) never copies or restarts tenant apps.
 
 **Chart release tags**: tenant Applications pin a Git tag (`tenant-base-0.2.0`, `tenant-app-0.3.0`), not `main`.
@@ -171,7 +172,9 @@ changes without a version bump, and a workflow tags `<chart>-<version>` on `main
 | 5a | **Live status in the deployer**: `WatchStatus` lists and watches the two Applications and the tenant's web pods and streams pending → building → starting → running / failed with safe messages; pods readable only in tenant namespaces (RoleBinding from `tenant-base` 0.4.0, chart release 1.1.0) |
 | 5b | **Live status for users**: deploy-api serves SSE (`GET /api/deployments/{name}/events`) from `WatchStatus`, stores phase history, the revision's status follows it; metrics (applies by result, open streams), alerts (`DeployerDown`, failed applies), a Grafana row |
 | 6 | **Cleanup**: `/api/whoami` moves to deploy-api as `/api/deployments/_whoami`, the old `api` app (Kustomize, CI entry, Ingress, db access, log labels) is removed |
-| 7 | **prod, and no more qa**: the qa environment is removed (folders, Argo CD apps, namespace, Vault paths, the `qa` value in the deployer and charts); `promote.yml` goes dev → prod with approval and takes the images and the chart tag along; deploy-api and deployer for prod (`TENANT_ENV: ""`), RoleBinding and Vault role `deployer-prod`, the `deploy` database in prod; the hand-written demo moves from `tenants.yaml` to the prod deployer (same address); the isolation test runs against a deployer-made tenant |
+| 7a | **No more qa**: the qa environment is removed (folders, Argo CD apps, namespace, Vault paths, Cloudflare hostname, the `qa` value in the deployer, charts and policies); `promote.yml` goes dev → prod with approval and takes the images and the tenant chart release along |
+| 7b | **deploy-api and deployer in prod**: prod folders (`TENANT_ENV: ""`), RoleBinding and Vault role `deployer-prod`, the `deploy` database in prod |
+| 7c | **The demo moves to the prod deployer** (same address), the isolation test runs against a deployer-made tenant, M7 done |
 
 Done when: a `curl` with a spec gives a running app at its URL with live events over SSE, a delete removes it
 and its namespace, and `scripts/tenant-isolation-test.sh` passes against a tenant the deployer created.

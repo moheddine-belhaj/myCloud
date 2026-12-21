@@ -17,4 +17,4 @@ A new service needs its own allow policy, otherwise nothing can reach it. For a 
 
 ## Rollout
 
-Active in dev, qa and prod. Rolled out one environment at a time (dev → qa → prod), each checked with `Troubleshooting/auth_service.md` (M4 PR 2) before the next. A new environment needs its own overlay here plus the allow policies: `networkPolicy.enabled` in the Helm services' values and the `network-policy` component in the postgres overlays.
+Active in dev and prod (qa existed until M7 PR 7a). Rolled out one environment at a time, each checked with `Troubleshooting/auth_service.md` (M4 PR 2) before the next. A new environment needs its own overlay here plus the allow policies: `networkPolicy.enabled` in the Helm services' values and the `network-policy` component in the postgres overlays.

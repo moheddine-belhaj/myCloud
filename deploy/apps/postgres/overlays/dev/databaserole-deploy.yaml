@@ -1,4 +1,4 @@
-# deploy-api's role (M7). Dev only for now: moves to ../../base with qa/prod at the end of M7.
+# deploy-api's role (M7). Dev only for now: prod gets its own with M7 PR 7b.
 apiVersion: postgresql.cnpg.io/v1
 kind: DatabaseRole
 metadata:

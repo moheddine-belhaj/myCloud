@@ -10,4 +10,4 @@ GitHub Actions pipelines.
 - `tenant-charts.yml` – releases of the tenant charts (M7 PR 4b):
   - **version** (PR): a change in `deploy/charts/tenant-base` or `tenant-app` must bump `deploy/charts/TENANT_CHARTS_VERSION`, and its tag must still be free.
   - **release** (push to main): tags the commit `tenant-charts-v<version>` and writes the tag into the dev deployer's `TENANT_CHART_REVISION`, committed `[skip ci]` via the deploy key (same lock `gitops-write` as deploy-dev). See `deploy/charts/README.md`.
-- `promote.yml` – manual (`workflow_dispatch`) action: copies every service's tag dev → qa or qa → prod. Uses GitHub *environments* so prod can require approval. Build once, promote the same image.
+- `promote.yml` – manual (`workflow_dispatch`) action: copies every service's image tag and the deployer's tenant chart release from dev to prod (qa was removed in M7 PR 7a). The GitHub *environment* `prod` requires approval. Build once, promote the same image.

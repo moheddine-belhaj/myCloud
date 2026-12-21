@@ -14,7 +14,7 @@ spec:
           - path: deploy/services/*/*          # deploy/services/<service>/<env>
   template:
     metadata:
-      name: '{{ index .path.segments 2 }}-{{ .path.basename }}'    # auth-dev, auth-qa, auth-prod
+      name: '{{ index .path.segments 2 }}-{{ .path.basename }}'    # auth-dev, auth-prod
     spec:
       project: mycloud
       sources:

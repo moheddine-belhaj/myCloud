@@ -2,11 +2,11 @@
 # Override per service in deploy/services/<service>/values.yaml
 # and per environment in deploy/services/<service>/<env>/values.yaml.
 
-environment: ""            # dev | qa | prod, set per environment
+environment: ""            # dev | prod, set per environment
 
 image:
   repository: ""           # e.g. ghcr.io/moheddine-belhaj/mycloud-auth
-  tag: ""                  # sha-xxxxxxx, written by CI (dev) and promote.yml (qa/prod)
+  tag: ""                  # sha-xxxxxxx, written by CI (dev) and promote.yml (prod)
 
 replicas: 1
 port: 8080

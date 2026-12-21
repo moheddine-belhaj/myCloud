@@ -51,7 +51,7 @@ sequenceDiagram
   E->>K: Secret "secrets" in t-dev-<user>-<app>
 ```
 
-- One Vault entry per app: `secret/tenants/<dev|qa|prod>/<user>/<app>`, one field per name
+- One Vault entry per app: `secret/tenants/<dev|prod>/<user>/<app>`, one field per name
   (`deployspec.SecretPath`, the same as the chart's `tenant-app.secretPath`).
 - Every name the spec lists needs a value, now or from an earlier deploy. The deployer can't read values, so it
   checks the names it recorded in the entry's metadata; a missing one is `InvalidArgument` on `secrets.<NAME>`.
@@ -127,6 +127,6 @@ again (server-side apply is idempotent).
 
 ## Environments
 
-`TENANT_ENV` is `""` (prod), `dev` or `qa`. It goes into the chart values (`environment`) and the names, so three
+`TENANT_ENV` is `""` (prod) or `dev` (`qa` was removed in M7 PR 7a). It goes into the chart values (`environment`) and the names, so the two
 deployers sharing one cluster and one Argo CD can never write the same tenant. Naming rules:
 `backend/internal/deployspec/README.md`.

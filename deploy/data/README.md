@@ -6,7 +6,6 @@ Values for data services that have their **own** chart in `charts/<name>` (unlik
 data/<name>/
 ├── values.yaml        shared by all environments
 ├── dev/values.yaml    environment name (+ overrides)
-├── qa/values.yaml
 └── prod/values.yaml
 ```
 
