@@ -1,0 +1,20 @@
+{{- /*
+The deployer of this environment may read the tenant's pods (M7 PR 5a): WatchStatus shows
+building / starting / running from them. ClusterRole mycloud-deployer-tenant-reader (deploy/platform/
+deployer-access) has get/list/watch on pods only; this binding limits it to this namespace.
+*/ -}}
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: mycloud-deployer-read
+  namespace: {{ include "tenant.namespace" . }}
+  labels:
+    {{- include "tenant.labels" . | nindent 4 }}
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: ClusterRole
+  name: mycloud-deployer-tenant-reader
+subjects:
+  - kind: ServiceAccount
+    name: deployer
+    namespace: mycloud-{{ .Values.environment | default "prod" }}

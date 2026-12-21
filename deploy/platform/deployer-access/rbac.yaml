@@ -1,6 +1,6 @@
-# The deployer's only rights: write and delete Argo CD Applications in argocd. Server-side apply
-# is a PATCH (create when the object is new). No get/list/watch yet: WatchStatus (M7 PR 5) adds them.
-# The admission policy deployer-applications narrows this to tenant Applications.
+# The deployer's rights on Argo CD Applications in argocd: write and delete (server-side apply is a
+# PATCH, create when the object is new), and read for WatchStatus (M7 PR 5a). The admission policy
+# deployer-applications narrows the writes to tenant Applications; reads change nothing.
 apiVersion: rbac.authorization.k8s.io/v1
 kind: Role
 metadata:
@@ -9,7 +9,7 @@ metadata:
 rules:
   - apiGroups: ["argoproj.io"]
     resources: ["applications"]
-    verbs: ["create", "patch", "delete"]
+    verbs: ["create", "patch", "delete", "get", "list", "watch"]
 ---
 # One binding per environment's deployer; only dev exists until M7 ends (qa/prod come with promote).
 apiVersion: rbac.authorization.k8s.io/v1
@@ -42,3 +42,15 @@ subjects:
   - kind: ServiceAccount
     name: deployer
     namespace: mycloud-dev
+---
+# Read pods, nothing else (M7 PR 5a): WatchStatus tells "building" from "starting" from the init
+# container. Bound per tenant namespace by tenant-base's RoleBinding mycloud-deployer-read, never
+# cluster-wide, so the deployer sees tenant pods only, not the platform's.
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  name: mycloud-deployer-tenant-reader
+rules:
+  - apiGroups: [""]
+    resources: ["pods"]
+    verbs: ["get", "list", "watch"]
