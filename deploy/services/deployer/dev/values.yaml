@@ -8,4 +8,4 @@ grpc:
 env:
   TENANT_ENV: dev # tenants t-dev-<user>-<app>, hosts <app>-<user>-dev.mohedine.dev
   VAULT_ROLE: deployer-dev # writes secret/tenants/dev/* only
-  TENANT_CHART_REVISION: tenant-charts-v1.0.0
+  TENANT_CHART_REVISION: tenant-charts-v1.1.0
