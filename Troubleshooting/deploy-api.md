@@ -7,11 +7,13 @@ The public deployments API in `mycloud-dev` (dev only for now). Code and API ref
 
 deploy-api has its own database `deploy` and role `deploy` in the dev cluster `db`. Their password lives only in
 Vault, like `auth-db`. Create it once, on your PC, logged in to Vault. The password is generated and piped in,
-so it never appears on screen or in the shell history (hex, because it goes into a URL):
+so it never appears on screen or in the shell history (hex, because it goes into a URL). `tr -d '\n'` drops the
+line break `openssl` prints, so it can't end up inside the password:
 
 ```bash
-openssl rand -hex 24 | vault kv put secret/mycloud/dev/deploy-db username=deploy password=-
+openssl rand -hex 24 | tr -d '\n' | vault kv put secret/mycloud/dev/deploy-db username=deploy password=-
 vault kv get -field=username secret/mycloud/dev/deploy-db; echo     # deploy
+vault kv get -field=password secret/mycloud/dev/deploy-db | wc -c   # 48: no line break inside
 ```
 
 ## 2. After the merge
@@ -51,7 +53,7 @@ SPEC=$(cat backend/internal/deployspec/testdata/valid/demo.json)
 | No session | `curl -s -H "$H" localhost:8000/api/deployments` | `401` from auth |
 | List | `curl -s -H "$H" -H "$C" localhost:8000/api/deployments` | `{"apps":[]}` |
 | Bad spec | `curl -s -H "$H" -H "$C" -H "$J" -d '{"spec":{"version":1,"name":"demo","services":[]}}' localhost:8000/api/deployments` | `422 invalid_spec`, `fields` with `spec.services` |
-| Deploy | `curl -s -H "$H" -H "$C" -H "$J" -d "{\"spec\":$SPEC}" localhost:8000/api/deployments` | before PR 4a: `501 not_implemented`; from PR 4a: `202` with `"status":"applied"` and the dev URL (see `Troubleshooting/deployer.md` §4) |
+| Deploy | `curl -s -H "$H" -H "$C" -H "$J" -d "{\"spec\":$SPEC}" localhost:8000/api/deployments` | before PR 4a: `501 not_implemented`; from PR 4a: `202` with `"status":"applied"` and the dev URL (see `Troubleshooting/deployer.md` §4; apps with secrets: §5) |
 | Nothing kept / kept | List again | before PR 4a: `{"apps":[]}` (a first deploy that didn't apply holds no slot); from PR 4a: the app, `"status":"applied"`, its `url` |
 | Forged name | add `-H 'X-User-Name: someoneelse'` to List | same answer as without: strip-identity drops it |
 
@@ -73,7 +75,8 @@ curl -s localhost:9091/metrics | grep mycloud_deploy_api_deployer_calls_total
 | Symptom | Cause | Fix |
 |---|---|---|
 | `CreateContainerConfigError: secret "deploy-db" not found` | Vault entry missing or ESO hasn't synced | Section 1; `k -n mycloud-dev describe externalsecret deploy-db` |
-| `/readyz` says `postgres: fail`, log `password authentication failed for user "deploy"` | Role not created yet, or the password changed after the Secret | `k -n mycloud-dev get databaserole deploy -o yaml` (status); CNPG reloads the password because of the `cnpg.io/reload` label |
+| `/readyz` says `postgres: fail`, log `password authentication failed for user "deploy"` | The role's password and the one the pod sends differ: the pod started before the Secret changed, or the Vault value has a line break | 1. `k -n mycloud-dev get databaserole deploy -o jsonpath='{.status}'`: `applied`, and `secretResourceVersion` equal to the Secret's `metadata.resourceVersion`. 2. Length: `k -n mycloud-dev get secret deploy-db -o jsonpath='{.data.password}' \| base64 -d \| wc -c` must be 48. 3. Fix: write a fresh password with section 1's command, `k -n mycloud-dev annotate externalsecret deploy-db force-sync=$(date +%s) --overwrite`, wait until the role's `secretResourceVersion` follows, then `k -n mycloud-dev rollout restart deploy/deploy-api`. Testing the password inside `db-1` with `PGPASSWORD=$(cat)` can pass while the pod fails: `$(cat)` drops a trailing line break |
+| `connection refused` to `db-rw` once at start, then fine | A new pod's network rules are set up a second after it starts | Nothing: deploy-api retries. A one-shot test pod (`k run … psql`) fails on it, so retry it once |
 | `/readyz` says `postgres: fail`, log `i/o timeout` | The db NetworkPolicy doesn't list deploy-api | `k -n mycloud-dev get networkpolicy db -o yaml` must have `app.kubernetes.io/name: deploy-api` |
 | `409 username_required` | The account has no username | `k -n mycloud-dev exec deploy/auth -- /app set-username --email … --username …` |
 | `503 deployer_unavailable` | Deployer down, or its NetworkPolicy doesn't let deploy-api in | `k -n mycloud-dev get pods -l app.kubernetes.io/name=deployer`; the deployer's NetworkPolicy must list `deploy-api` (`grpc.clients`) |

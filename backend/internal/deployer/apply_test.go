@@ -63,7 +63,7 @@ const appsPath = "/apis/argoproj.io/v1alpha1/namespaces/argocd/applications/"
 func applyDemo(t *testing.T, env string, k *fakeKube) (*deployerv1.ApplyResponse, error) {
 	cfg := DefaultConfig
 	cfg.Env = env
-	return New(cfg, k).Apply(context.Background(), &deployerv1.ApplyRequest{
+	return New(cfg, k, nil).Apply(context.Background(), &deployerv1.ApplyRequest{
 		App: &deployerv1.AppRef{User: "mohedine", App: "demo"}, SpecJson: demoSpec(t), Revision: "3",
 	})
 }
@@ -127,31 +127,23 @@ func TestApplyProdNaming(t *testing.T) {
 	if err != nil || resp.GetNamespace() != "t-mohedine-demo" || resp.GetUrl() != "https://demo-mohedine.mohedine.dev" {
 		t.Fatalf("%v %v", resp, err)
 	}
-	if _, ok := k.objects[appsPath+"app-mohedine-demo"]; !ok {
+	app, ok := k.objects[appsPath+"app-mohedine-demo"]
+	if !ok {
 		t.Fatalf("calls %v", k.calls)
+	}
+	if env := get(t, app, "metadata", "labels", "mycloud.dev/tenant-env"); env != "prod" {
+		t.Fatalf("tenant-env label %v, want prod (same as the charts and the Vault path)", env)
 	}
 }
 
 // TestApplyPrivateAppHasNoURL checks a non-public app gets no address.
 func TestApplyPrivateAppHasNoURL(t *testing.T) {
 	spec := `{"version":1,"name":"worker","services":[{"id":"w","type":"node","repo":"https://github.com/a/b","public":false}]}`
-	resp, err := New(DefaultConfig, &fakeKube{}).Apply(context.Background(), &deployerv1.ApplyRequest{
+	resp, err := New(DefaultConfig, &fakeKube{}, nil).Apply(context.Background(), &deployerv1.ApplyRequest{
 		App: &deployerv1.AppRef{User: "mohedine", App: "worker"}, SpecJson: []byte(spec), Revision: "1",
 	})
 	if err != nil || resp.GetUrl() != "" {
 		t.Fatalf("%v %v", resp, err)
-	}
-}
-
-// TestApplySecretsWaitForPR4b refuses secrets before touching the cluster.
-func TestApplySecretsWaitForPR4b(t *testing.T) {
-	k := &fakeKube{}
-	spec := `{"version":1,"name":"shop","services":[{"id":"api","type":"node","repo":"https://github.com/a/b","secrets":["STRIPE_KEY"]}]}`
-	_, err := New(DefaultConfig, k).Apply(context.Background(), &deployerv1.ApplyRequest{
-		App: &deployerv1.AppRef{User: "mohedine", App: "shop"}, SpecJson: []byte(spec), Revision: "1",
-	})
-	if status.Code(err) != codes.Unimplemented || len(k.calls) != 0 {
-		t.Fatalf("%v, calls %v", err, k.calls)
 	}
 }
 
@@ -177,7 +169,7 @@ func TestApplyErrors(t *testing.T) {
 			}
 		})
 	}
-	_, err := New(DefaultConfig, nil).Apply(context.Background(), &deployerv1.ApplyRequest{
+	_, err := New(DefaultConfig, nil, nil).Apply(context.Background(), &deployerv1.ApplyRequest{
 		App: &deployerv1.AppRef{User: "mohedine", App: "demo"}, SpecJson: demoSpec(t), Revision: "1",
 	})
 	if status.Code(err) != codes.FailedPrecondition {
@@ -191,7 +183,7 @@ func TestDelete(t *testing.T) {
 	cfg.Env = "dev"
 	k := &fakeKube{}
 	ref := &deployerv1.AppRef{User: "mohedine", App: "demo"}
-	if _, err := New(cfg, k).Delete(context.Background(), &deployerv1.DeleteRequest{App: ref}); err != nil {
+	if _, err := New(cfg, k, nil).Delete(context.Background(), &deployerv1.DeleteRequest{App: ref}); err != nil {
 		t.Fatal(err)
 	}
 	want := "delete " + appsPath + "app-dev-mohedine-demo|delete " + appsPath + "base-dev-mohedine-demo"
@@ -199,7 +191,7 @@ func TestDelete(t *testing.T) {
 		t.Fatalf("calls %v", k.calls)
 	}
 	k = &fakeKube{fail: map[string]error{appsPath + "app-dev-mohedine-demo": &kube.StatusError{Code: 403}}}
-	if _, err := New(cfg, k).Delete(context.Background(), &deployerv1.DeleteRequest{App: ref}); status.Code(err) != codes.PermissionDenied || len(k.calls) != 1 {
+	if _, err := New(cfg, k, nil).Delete(context.Background(), &deployerv1.DeleteRequest{App: ref}); status.Code(err) != codes.PermissionDenied || len(k.calls) != 1 {
 		t.Fatalf("%v, calls %v", err, k.calls)
 	}
 }

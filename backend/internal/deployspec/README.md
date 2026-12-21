@@ -12,7 +12,7 @@ flowchart LR
   S --> R["Render(spec, user, env, revision)<br/>validates again"]
   R --> B[tenant-base values]
   R --> A[tenant-app values]
-  R --> X[secret names → Vault, PR 4]
+  R --> X[secret names → Vault, PR 4b]
 ```
 
 ## Example
@@ -68,7 +68,7 @@ More in `testdata/valid/` (`demo.json` is exactly the hand-written demo tenant o
 | `start` | `start` | npm script name that starts the server |
 | `port` | `3000` | 1024–65535; the app listens on `process.env.PORT` |
 | `env` | none | ≤ 30 variables, names `A-Z0-9_`; values ≤ 1024 bytes; not `PORT`, `NODE_ENV`, `HOME`, `PATH`, `NODE_OPTIONS`, `DATABASE_URL`, `NPM_CONFIG_*`, `KUBERNETES_*` |
-| `secrets` | none | ≤ 20 **names** (same rules as env), unique, not also in `env`. Values never enter the spec: they go to Vault (M7 PR 4) |
+| `secrets` | none | ≤ 20 **names** (same rules as env), unique, not also in `env`. Values never enter the spec: they go to Vault (M7 PR 4b) |
 | `public` | `true` | Ingress on `<name>-<user>.mohedine.dev` |
 
 `postgres` block: `version` `"17"` or `"18"` (default `"18"`); any `node` field on it is an error.
@@ -97,6 +97,9 @@ The environment decides the names, the same in Go (`Namespace`, `Host`) and in b
 | `""` (prod) | `t-<user>-<app>` | `<app>-<user>.mohedine.dev` |
 | `dev`, `qa` | `t-<env>-<user>-<app>` | `<app>-<user>-<env>.mohedine.dev` |
 
+Labels and Vault spell prod out (`EnvLabel`): the label `mycloud.dev/tenant-env` is `prod`, `dev` or `qa`, and the
+tenant's secrets live at `SecretPath` = `tenants/<prod|dev|qa>/<user>/<app>`.
+
 So the dev, qa and prod deployers can never write the same tenant, and the host stays one level under
 `mohedine.dev` (the Cloudflare certificate covers `*.mohedine.dev` only).
 
@@ -110,7 +113,7 @@ So the dev, qa and prod deployers can never write the same tenant, and the host 
 | a wire | | `database.wire: true` |
 | revision (deploy-api) | | `revision` |
 | | | `domain: mohedine.dev` (fixed) |
-| node `secrets` | | not yet: `Release.Secrets`; the deployer refuses them (`Unimplemented`) until PR 4b |
+| node `secrets` | | `secrets` (names only); the deployer stores the values in Vault at `SecretPath` and sets `secretsVersion` (M7 PR 4b) |
 
 ## Three copies of the rules, one authority
 

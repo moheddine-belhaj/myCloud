@@ -1,19 +1,34 @@
 # Your personal admin login (userpass). The password is asked once, when the user is created.
-vault_config_admin_user: something
+vault_config_admin_user: YOUR_ADMIN_USER
 
 # KV version 2 engine for application secrets.
 vault_config_kv_path: secret
 
 # Policies written from files/policies/<name>.hcl
-vault_config_policies: [admin, eso, snapshot]
+vault_config_policies: [admin, eso, eso-tenants, deployer-dev, snapshot]
 
 # Kubernetes auth: Vault checks ServiceAccount tokens against this API (over Tailscale).
-vault_config_k8s_host: IP_ADDRESS_OF_K3S_SERVER   # e.g.
+vault_config_k8s_host: https://IP_ADDRESS_OF_K3S_SERVER:6443
 vault_config_k8s_context: ""            # kubectl context of the k3s cluster; "" = current
 
-# The identity External Secrets Operator logs in with (installed in step 4).
-vault_config_eso_role: eso
-vault_config_eso_sa_name: external-secrets
-vault_config_eso_sa_namespace: external-secrets
-vault_config_eso_audience: vault
-vault_config_eso_token_ttl: 3600        # seconds
+# Audience of the ServiceAccount tokens: the k3s API's default. Vault passes the token to the API
+# for the TokenReview, so the API must accept it (and the ClusterSecretStores ask for this one).
+vault_config_k8s_audience: https://kubernetes.default.svc.cluster.local
+
+# Kubernetes auth roles: which ServiceAccount may log in as which role, with which policy.
+vault_config_k8s_roles:
+  - name: eso                           # ClusterSecretStore "vault": platform secrets
+    sa_name: external-secrets
+    sa_namespace: external-secrets
+    policy: eso
+    token_ttl: 3600                     # seconds
+  - name: eso-tenants                   # ClusterSecretStore "vault-tenants" (M7 PR 4b)
+    sa_name: external-secrets
+    sa_namespace: external-secrets
+    policy: eso-tenants
+    token_ttl: 3600
+  - name: deployer-dev                  # the dev deployer writes tenant secrets (M7 PR 4b)
+    sa_name: deployer
+    sa_namespace: mycloud-dev
+    policy: deployer-dev
+    token_ttl: 900

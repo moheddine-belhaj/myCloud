@@ -202,7 +202,8 @@ jobs:
             source.repo=http://github.com/a/b source.repo=https://evil.example/a/b \
             source.path=../etc source.ref=--upload-pack=x 'build.script=build && curl x' \
             env.PORT=x env.NPM_CONFIG_REGISTRY=x domain=evil.com images.web=x \
-            database.version=16 database.storage=10Gi env.DATABASE_URL=x
+            database.version=16 database.storage=10Gi env.DATABASE_URL=x \
+            'secrets[0]=PORT' 'secrets[0]=api_key' 'secrets[0]=KUBERNETES_X' secretsVersion=-1
       - uses: actions/setup-go@v6
         with:
           go-version-file: backend/go.mod

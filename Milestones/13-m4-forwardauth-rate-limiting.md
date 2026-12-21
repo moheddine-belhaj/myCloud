@@ -95,7 +95,7 @@ Done when: in dev `/api/whoami` returns the logged-in user, no cookie gives `401
 
 Vault holds the password; Redis gets only its SHA-256, auth gets the plain value; Git holds neither (only the Vault path).
 
-1. Once per environment: `openssl rand -hex 32 | vault kv put secret/mycloud/<env>/redis password=-`. Every read is in Vault's audit log.
+1. Once per environment: `openssl rand -hex 32 | tr -d '\n' | vault kv put secret/mycloud/<env>/redis password=-`. Every read is in Vault's audit log.
 2. ESO (ClusterSecretStore `vault`, Kubernetes auth, over Tailscale `:8200`) syncs two ExternalSecrets in `mycloud-<env>`:
    - `redis-acl` → Secret `redis-acl`, templated with `password | sha256sum`: `user default off` and `user auth on #<sha256> ~rl:* -@all +incr +expire …`. Mounted into the redis pod (mode `0440`) as `aclfile /etc/redis/acl/users.acl`.
    - `auth-redis` → Secret `auth-redis` with the plain password, injected into the auth pod via `secretKeyRef` as `REDIS_PASSWORD` (with `REDIS_USER=auth`).

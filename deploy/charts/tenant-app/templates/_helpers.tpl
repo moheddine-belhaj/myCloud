@@ -17,6 +17,12 @@
 {{- end -}}
 {{- end -}}
 
+{{/* Vault KV path of the tenant's secrets: tenants/<dev|qa|prod>/<user>/<app>. Same as deployspec.SecretPath;
+     the admission policy tenant-external-secrets only allows this path in the tenant's namespace. */}}
+{{- define "tenant-app.secretPath" -}}
+{{- printf "tenants/%s/%s/%s" (.Values.environment | default "prod") .Values.user .Values.app -}}
+{{- end -}}
+
 {{/* Exact Node.js release per runtime. Images are fixed here, never taken from values. */}}
 {{- define "tenant-app.nodeVersion" -}}
 {{- if eq .Values.runtime "22" -}}22.24.0
@@ -57,6 +63,7 @@ app.kubernetes.io/managed-by: {{ .Release.Service }}
 helm.sh/chart: {{ printf "%s-%s" .Chart.Name .Chart.Version }}
 mycloud.dev/tenant-user: {{ .Values.user }}
 mycloud.dev/tenant-app: {{ .Values.app }}
+mycloud.dev/tenant-env: {{ .Values.environment | default "prod" }}
 {{- end -}}
 
 {{/* Selector of the web pods. */}}

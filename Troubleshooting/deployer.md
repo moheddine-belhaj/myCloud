@@ -149,3 +149,117 @@ can't touch it.
 | Application `ComparisonError … values don't meet the specifications of the schema` | Chart and deployer disagree (e.g. `environment` missing in an old chart) | The charts come from `main`: merge the chart change before or with the deployer |
 | Delete answers `202` but the namespace stays `Terminating` | A finalizer is waiting (CNPG cluster) | `k -n t-dev-<user>-<app> get cluster,pods`; CNPG removes the database first, give it a minute |
 | `curl` on the dev URL gives `404 page not found` | Traefik has no route for that host yet | The wildcard tunnel route (M6) sends every `*.mohedine.dev` to Traefik; check `k -n t-dev-… get ingress` shows the `-dev` host and the web pod is Ready |
+
+## 5. M7 PR 4b: secrets and pinned charts
+
+### Before the merge: Vault
+
+The new Vault policies and roles come from Ansible. Run it on your PC, logged in to Vault as admin:
+
+```bash
+cd infra/ansible
+ansible-playbook vault-configure.yml -K
+vault policy read deployer-dev                                  # data: create/update/patch; metadata: read/create/update/delete
+vault policy read eso-tenants                                   # secret/data/tenants/*: read
+vault read -format=json auth/kubernetes/role/deployer-dev | jq '.data | {bound_service_account_names, bound_service_account_namespaces, token_policies, audience}'
+vault read -field=audience auth/kubernetes/role/eso; echo        # https://kubernetes.default.svc.cluster.local
+```
+
+The last line matters: until this PR the playbook's default for the `eso` role's audience was `vault`, while the
+store asks for the API's default audience. Running the old playbook would have broken every ExternalSecret; the
+new one sets the same audience for all roles.
+
+Apps without secrets don't need Vault, so nothing breaks if you run this after the merge, but apps with secrets
+answer `PermissionDenied` until you do.
+
+### After the merge
+
+```bash
+git fetch --tags && git tag -l 'tenant-charts-v*'                # tenant-charts-v1.0.0 (CI, workflow tenant-charts)
+git log --oneline -3 origin/main                                 # deploy(dev): tenant-charts-v1.0.0 [skip ci]
+k -n argocd get application deployer-access secret-store tenant-policies   # Synced, Healthy
+k get clustersecretstore vault-tenants                           # STATUS Valid, READY True
+k get validatingadmissionpolicy tenant-external-secrets
+k get clusterrolebinding mycloud-deployer-vault-tokenreview
+k -n mycloud-dev logs deploy/deployer | grep listening           # "chart_revision":"tenant-charts-v1.0.0","vault_role":"deployer-dev"
+```
+
+### Vault as the deployer: write yes, read no
+
+Log in to Vault with a short-lived token of the deployer's ServiceAccount (piped in, never shown) and try what
+the policy allows. `VAULT_TOKEN` then holds the deployer's Vault token for this shell only:
+
+```bash
+export VAULT_TOKEN=$(k -n mycloud-dev create token deployer --duration=10m \
+  | vault write -field=token auth/kubernetes/login role=deployer-dev jwt=-)
+printf 'probe' | vault kv put secret/tenants/dev/mohedine/probe TOKEN=-   # Success: version 1
+vault kv get secret/tenants/dev/mohedine/probe                           # permission denied: can't read values
+vault kv metadata get secret/tenants/dev/mohedine/probe                  # works: versions only
+printf 'probe' | vault kv put secret/tenants/qa/mohedine/probe TOKEN=-    # permission denied: other environment
+vault kv get secret/mycloud/dev/deploy-db                                # permission denied: platform secrets
+vault kv metadata delete secret/tenants/dev/mohedine/probe               # Success: cleanup
+unset VAULT_TOKEN
+```
+
+### Admission policy: tenants only read their own path
+
+In the hand-written demo's namespace (labels `prod`/`mohedine`/`demo` once `base-mohedine-demo` has synced the new
+chart):
+
+```bash
+cat > /tmp/es.yaml <<'YAML'
+apiVersion: external-secrets.io/v1
+kind: ExternalSecret
+metadata: { name: probe, namespace: t-mohedine-demo }
+spec:
+  secretStoreRef: { kind: ClusterSecretStore, name: vault-tenants }
+  target: { name: probe }
+  data:
+    - secretKey: TOKEN
+      remoteRef: { key: tenants/prod/mohedine/demo, property: TOKEN }
+YAML
+k apply --dry-run=server -f /tmp/es.yaml                                            # created (server dry run)
+sed 's#tenants/prod/mohedine/demo#tenants/prod/alice/shop#' /tmp/es.yaml | k apply --dry-run=server -f -   # denied: every key must be tenants/prod/mohedine/demo
+sed 's#tenants/prod/mohedine/demo#mycloud/prod/auth-db#' /tmp/es.yaml | k apply --dry-run=server -f -      # denied, same rule
+sed 's/name: vault-tenants/name: vault/' /tmp/es.yaml | k apply --dry-run=server -f -                   # denied: must use vault-tenants
+```
+
+### End to end: a secret from Vault on the page
+
+The demo app shows `GREETING` on its page, so making it a secret proves the whole path Vault → ExternalSecret →
+pod. Postman does all of this, including a redeploy that keeps the value and one that changes it:
+`Troubleshooting/postman/mycloud-deploy-api.postman_collection.json`, folder 4 (setup in its description). By hand,
+with `$H`, `$C`, `$J` from `Troubleshooting/deploy-api.md` §3:
+
+```bash
+SPEC=$(jq '.services[0] |= (del(.env) | .secrets = ["GREETING"])' backend/internal/deployspec/testdata/valid/demo.json)
+jq -n --argjson spec "$SPEC" '{spec: $spec, secrets: {GREETING: "Hello from Vault"}}' \
+  | curl -s -H "$H" -H "$C" -H "$J" --data @- localhost:8000/api/deployments | jq '{status, revision, url}'
+k -n t-dev-mohedine-demo get externalsecret secrets                             # SecretSynced, True
+k -n t-dev-mohedine-demo get secret secrets -o jsonpath='{.data}' | jq 'keys'   # ["GREETING"] (names only)
+curl -s https://demo-mohedine-dev.mohedine.dev | grep -o 'Hello from Vault'      # once the pod runs
+vault kv metadata get secret/tenants/dev/mohedine/demo                          # as admin: version 1, custom_metadata secrets=GREETING
+
+# without the value: 202, the stored one is kept; a spec listing a name never stored: 422 secrets.<NAME>
+jq -n --argjson spec "$SPEC" '{spec: $spec}' | curl -s -H "$H" -H "$C" -H "$J" --data @- localhost:8000/api/deployments | jq .status
+
+curl -s -X DELETE -H "$H" -H "$C" localhost:8000/api/deployments/demo           # 202
+vault kv metadata get secret/tenants/dev/mohedine/demo                          # No value found: the entry is gone
+```
+
+### Problems
+
+| Symptom | Cause | Fix |
+|---|---|---|
+| Deploy with secrets: `502`, deployer log `PermissionDenied … vault login as deployer-dev … permission denied` | Role missing, wrong ServiceAccount/namespace, or wrong audience | Run the playbook; `vault read auth/kubernetes/role/deployer-dev` |
+| Same, `… login … service account token not valid` or `TokenReview` error | The deployer can't have its token checked | `k get clusterrolebinding mycloud-deployer-vault-tokenreview` (deployer-access synced?) |
+| `502`, log `PermissionDenied … write secrets … permission denied` | Policy `deployer-dev` missing or old | `vault policy read deployer-dev`; run the playbook |
+| `502`, log `FailedPrecondition … no Vault access: VAULT_ADDR is not set` | Deployer values without `VAULT_ADDR` | `deploy/services/deployer/values.yaml` |
+| `503 deployer_unavailable`, log `Unavailable … Vault is sealed` or `i/o timeout` | Vault sealed, or the VPS / Tailscale down | `vault status`; the same path ESO uses (`k get clustersecretstore`) |
+| `422`, `secrets.GREETING: no value stored yet` | First deploy without the value, or the entry was deleted | Send the value once; later deploys may leave it out |
+| ExternalSecret `SecretSyncedError`, `permission denied` | Role `eso-tenants` or its policy missing | Run the playbook; `k describe clustersecretstore vault-tenants` |
+| ExternalSecret refused: `denied … tenant-external-secrets … no tenant-env/user/app labels yet` | The namespace comes from tenant-base < 0.3.0 | Wait for `base-…` to sync (it retries); `k get ns t-… --show-labels` |
+| Pod `CreateContainerConfigError: secret "secrets" not found` | ESO hasn't synced yet | Normally gone in seconds (sync wave −1); `k -n t-… describe externalsecret secrets` |
+| Old value after changing a secret | The pod didn't restart | The pod annotation `mycloud.dev/secrets-version` must have changed: `k -n t-… get deploy web -o jsonpath='{.spec.template.metadata.annotations}'` |
+| Application `ComparisonError … unable to resolve 'tenant-charts-v…'` | The tag doesn't exist (CI failed, or pushed by hand without the tag) | `git ls-remote --tags origin`; re-run the `tenant-charts` workflow |
+| PR check `tenant-charts / version` fails | A tenant chart changed without a new `TENANT_CHARTS_VERSION`, or the tag exists | Bump `deploy/charts/TENANT_CHARTS_VERSION` |

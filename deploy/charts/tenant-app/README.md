@@ -29,6 +29,7 @@ flowchart LR
 | CNPG Cluster `db` | Only with `database.enabled`: one Postgres instance, 1 GiB `local-path`, 128 Mi request / 256 Mi limit, no superuser, database and owner `app`. CNPG creates the Services `db-rw` / `db-ro` and the Secret `db-app` |
 | NetworkPolicies `wire-web-db-egress` / `-ingress` | Only with `database.wire`: web may connect to the database pods on 5432, the database accepts 5432 only from web |
 | env `DATABASE_URL` in `web` | Only with `database.wire`: key `uri` of the Secret `db-app` (`postgresql://app:…@db-rw.<ns>:5432/app`) |
+| ExternalSecret `secrets` → Secret `secrets` | Only with `secrets` (M7 PR 4b): store `vault-tenants`, one item per name from `tenants/<env\|prod>/<user>/<app>`; each name becomes an env var of `web`. Sync wave `-1`, so the Secret exists before the pod. The annotation `mycloud.dev/secrets-version` (on the ExternalSecret and the pod) changes with every new Vault version: ESO syncs at once and the pod restarts with the new values |
 
 The build runs every time the pod starts, so a new commit on the branch goes live with a new pod:
 `k -n t-<user>-<app> rollout restart deploy/web`, or by changing `revision` (what M7 will do).
@@ -45,7 +46,9 @@ The build runs every time the pod starts, so a new commit on the branch goes liv
 | `source.path` | Subfolder, relative, no `..` |
 | `build.script`, `start.script` | npm script names only (`build`, `start:prod`), never a shell command |
 | `port` | 1024–65535 (the app runs as non-root) |
-| `env` | Up to 30 plain variables, names `UPPER_CASE`, not `PORT`, `NODE_ENV`, `HOME`, `PATH`, `NODE_OPTIONS`, `NPM_CONFIG_*`, `KUBERNETES_*`. No secrets: those come through Vault in M7 |
+| `env` | Up to 30 plain variables, names `UPPER_CASE`, not `PORT`, `NODE_ENV`, `HOME`, `PATH`, `NODE_OPTIONS`, `NPM_CONFIG_*`, `KUBERNETES_*`. They are visible in the Application: secrets go in `secrets` |
+| `secrets` | Up to 20 names, same rules as `env` names, unique. Names only: the values are in Vault (written by the deployer) |
+| `secretsVersion` | The Vault entry's version, ≥ 0, set by the deployer. Chart 0.4.0 |
 | `database.enabled` | Creates the Postgres block |
 | `database.version` | `"17"` or `"18"`, mapped in the chart to `ghcr.io/cloudnative-pg/postgresql:17.11-minimal-trixie` / `18.6-minimal-trixie`. Size (1 Gi) and resources are fixed |
 | `database.wire` | The wire web → db: both NetworkPolicies and `DATABASE_URL`. `DATABASE_URL` can't be set through `env` |

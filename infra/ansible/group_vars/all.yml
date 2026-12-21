@@ -1,2 +1,2 @@
 # Shared by all playbooks and roles.
-vault_addr: https://IP_ADDRESS_OF_VPS   # e.g. https://  
+vault_addr: https://VAULT_FQDN:8200

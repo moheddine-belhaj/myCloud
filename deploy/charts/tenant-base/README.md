@@ -12,7 +12,7 @@ helm template base deploy/charts/tenant-base -f deploy/charts/tenant-base/ci/tes
 
 | Object | Name | What it enforces |
 |---|---|---|
-| Namespace | `t-<user>-<app>`, or `t-<env>-<user>-<app>` with `environment: dev`/`qa` | Pod Security `restricted` (enforce, warn, audit); label `mycloud.dev/tenant=true`, which turns on the admission policies in `deploy/platform/tenant-policies` |
+| Namespace | `t-<user>-<app>`, or `t-<env>-<user>-<app>` with `environment: dev`/`qa` | Pod Security `restricted` (enforce, warn, audit); label `mycloud.dev/tenant=true`, which turns on the admission policies in `deploy/platform/tenant-policies`; labels `mycloud.dev/tenant-user`, `-app`, `-env` (`prod`, `dev`, `qa`; chart 0.3.0), which `tenant-external-secrets` uses to pin the tenant's Vault path |
 | ResourceQuota | `tenant` | Whole namespace: CPU and memory requests, memory limits, ephemeral storage, 1 volume of at most 2 GiB, pods, Services (no NodePort, no LoadBalancer), Ingresses, Secrets, ConfigMaps |
 | LimitRange | `tenant` | Defaults for containers that set nothing, a maximum per container (1 CPU, 512 Mi, 2 GiB ephemeral storage), and a memory limit at most 4× the request |
 | NetworkPolicy | `default-deny` | Every pod: nothing in, nothing out |

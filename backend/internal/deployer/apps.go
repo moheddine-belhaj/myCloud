@@ -56,7 +56,7 @@ func (c Config) applications(rel *deployspec.Release) (map[string]any, map[strin
 		ManagedByLabel:            ManagedBy,
 		"mycloud.dev/tenant-user": user,
 		"mycloud.dev/tenant-app":  app,
-		"mycloud.dev/tenant-env":  c.Env,
+		"mycloud.dev/tenant-env":  deployspec.EnvLabel(c.Env),
 	}
 	meta := func(name string) map[string]any {
 		return map[string]any{

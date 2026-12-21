@@ -25,6 +25,9 @@ spec:
         mycloud.dev/expose: "true"         # tenant-base: Traefik may reach this pod
       annotations:
         mycloud.dev/revision: {{ .Values.revision | quote }}
+        {{- if .Values.secrets }}
+        mycloud.dev/secrets-version: {{ .Values.secretsVersion | quote }}   # new values → new pod
+        {{- end }}
     spec:
       automountServiceAccountToken: false  # no Kubernetes API token in tenant pods
       enableServiceLinks: false            # no env vars about other Services
@@ -112,6 +115,13 @@ spec:
             {{- range $name, $value := .Values.env }}
             - name: {{ $name }}
               value: {{ $value | quote }}
+            {{- end }}
+            {{- range .Values.secrets }}
+            - name: {{ . }}                    # from Vault, through the ExternalSecret "secrets"
+              valueFrom:
+                secretKeyRef:
+                  name: secrets
+                  key: {{ . }}
             {{- end }}
           startupProbe:                    # up to 2.5 minutes for the first start
             tcpSocket: { port: http }

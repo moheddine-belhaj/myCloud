@@ -1,6 +1,6 @@
 # deployer-access
 
-What the deployer may do in the cluster (M7 PR 4a). Argo CD app `deployer-access` (project `platform`, in
+What the deployer may do in the cluster (M7 PR 4a; Vault token check in PR 4b). Argo CD app `deployer-access` (project `platform`, in
 `deploy/argocd/platform.yaml`).
 
 ```mermaid
@@ -22,6 +22,10 @@ Three layers, each one alone would not be enough:
 
 RBAC can't look inside an object: with only the Role, the deployer could create an Application in project
 `platform` that deploys anything anywhere. The policy closes that.
+
+`rbac.yaml` also binds `system:auth-delegator` (PR 4b): Vault checks the deployer's token by sending a TokenReview
+to the API server with that same token, so Vault stores no long-lived reviewer token. The role only allows asking
+"is this token valid?" (TokenReview, SubjectAccessReview), the same as ESO has in `deploy/platform/secret-store`.
 
 ## The rules
 

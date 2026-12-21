@@ -5,7 +5,8 @@ and your current login (`vault login`). Every step reads the current state first
 differs, so re-running changes nothing.
 
 What it sets up: file audit device, KV v2 engine, policies, `userpass` + `kubernetes` auth, your admin
-login, and the role External Secrets Operator uses to log in from the cluster.
+login, and the roles the cluster logs in with: External Secrets Operator (`eso` for platform secrets,
+`eso-tenants` for tenant secrets) and the deployer (`deployer-dev`, writes tenant secrets, M7 PR 4b).
 
 | Folder | What it holds |
 |--------|---------------|
