@@ -356,7 +356,7 @@ Done when `api-*` Applications and every `api` object are gone in all environmen
 Healthy, and `/api/deployments/_whoami` answers through Traefik. Steps:
 [Troubleshooting/deploy-api.md](../Troubleshooting/deploy-api.md#5-m7-pr-6-the-old-api-is-gone).
 
-## PR 7a: no more qa
+## PR 7a: no more qa ✅
 
 Two environments are enough for one person on two small nodes: **dev** gets every push, **prod** gets what was
 tested in dev, after an approval. qa cost a third of the platform's CPU and memory (auth, Redis, Postgres and
@@ -378,3 +378,25 @@ under `secret/mycloud/qa`, the Cloudflare hostname, Access application and WAF h
 
 Done when no `*-qa` app or object is left, `cloud-qa.mohedine.dev` no longer resolves, `vault kv list
 secret/mycloud/qa` is empty, and a promote run brings dev's versions to prod.
+
+## PR 7b: deploy-api and the deployer in prod
+
+| What | Where |
+|---|---|
+| deploy-api in prod (`cloud.mohedine.dev/api/deployments`) | `deploy/services/deploy-api/prod/values.yaml` |
+| deployer in prod (`TENANT_ENV: ""`: tenants `t-<user>-<app>`, `<app>-<user>.mohedine.dev`; Vault role `deployer-prod`) | `deploy/services/deployer/prod/values.yaml` |
+| The `deploy` role and database in every environment | `deploy/apps/postgres/base/{databaserole,database}-deploy.yaml` (moved from the dev overlay); prod's password from `secret/mycloud/prod/deploy-db` (`overlays/prod/external-secret-deploy.yaml`) |
+| Rights | RoleBinding `mycloud-deployer-prod` in `argocd`, and the prod deployer in the `system:auth-delegator` binding (`deploy/platform/deployer-access/rbac.yaml`). The admission policy already matched `mycloud-(dev|prod)`; tenant-base already binds `mycloud-prod/deployer` to read pods |
+| Vault | policy `deployer-prod.hcl` (write `secret/tenants/prod/*`, read nothing) and role `deployer-prod` in `infra/ansible/roles/vault_config` |
+| Versions | both start at `sha-REPLACEME`; `promote.yml` copies dev's image tags and the deployer's `TENANT_CHART_REVISION` (from PR 7a) |
+
+The hand-written demo in `tenants.yaml` keeps `t-mohedine-demo` until PR 7c; the prod deployer can't take it
+over (the admission policy refuses Applications it didn't create), so a prod deploy named `demo` answers `502`
+until then.
+
+By hand: before the merge the Vault entry `secret/mycloud/prod/deploy-db` and the playbook (role
+`deployer-prod`); after the merge one promote. Steps: [Troubleshooting/deployer.md](../Troubleshooting/deployer.md#7-m7-pr-7b-deploy-api-and-the-deployer-in-prod).
+
+Done when deploy-api and the deployer run in prod with dev's versions, a prod deploy (`hello`) reaches
+`https://hello-mohedine.mohedine.dev` through the live events, the prod deployer can write but not read
+`secret/tenants/prod/*` and nothing of dev, and deleting it removes everything.

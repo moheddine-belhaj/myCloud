@@ -4,6 +4,7 @@ namespace: mycloud-prod
 resources:
   - ../../base
   - external-secret.yaml   # auth-db from Vault (was a SOPS generator)
+  - external-secret-deploy.yaml   # deploy-db from Vault (deploy-api, M7 PR 7b)
 components:
   - ../../components/network-policy
 labels:

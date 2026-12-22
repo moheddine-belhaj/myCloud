@@ -1,5 +1,4 @@
 # deployer in dev. image.tag is written by CI (dev): don't edit by hand.
-# Only dev for now: the prod folder comes with M7 PR 7b, then promote.yml copies tags.
 environment: dev
 image:
   tag: sha-fc55716

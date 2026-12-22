@@ -1,0 +1,13 @@
+# deploy-api's role (M7), in every environment since M7 PR 7b. Password: Secret deploy-db, from Vault
+# through each overlay's external-secret-deploy.yaml.
+apiVersion: postgresql.cnpg.io/v1
+kind: DatabaseRole
+metadata:
+  name: deploy
+spec:
+  cluster:
+    name: db
+  name: deploy
+  login: true
+  passwordSecret:
+    name: deploy-db     # kubernetes.io/basic-auth per env: from Vault via ExternalSecret

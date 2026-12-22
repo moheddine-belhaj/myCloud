@@ -1,14 +1,14 @@
 # Your personal admin login (userpass). The password is asked once, when the user is created.
-vault_config_admin_user: YOUR_ADMIN_USER
+vault_config_admin_user: moheddine
 
 # KV version 2 engine for application secrets.
 vault_config_kv_path: secret
 
 # Policies written from files/policies/<name>.hcl
-vault_config_policies: [admin, eso, eso-tenants, deployer-dev, snapshot]
+vault_config_policies: [admin, eso, eso-tenants, deployer-dev, deployer-prod, snapshot]
 
 # Kubernetes auth: Vault checks ServiceAccount tokens against this API (over Tailscale).
-vault_config_k8s_host: https://IP_ADDRESS_OF_K3S_SERVER:6443
+vault_config_k8s_host: https://100.92.246.101:6443
 vault_config_k8s_context: ""            # kubectl context of the k3s cluster; "" = current
 
 # Audience of the ServiceAccount tokens: the k3s API's default. Vault passes the token to the API
@@ -31,4 +31,9 @@ vault_config_k8s_roles:
     sa_name: deployer
     sa_namespace: mycloud-dev
     policy: deployer-dev
+    token_ttl: 900
+  - name: deployer-prod                 # the prod deployer (M7 PR 7b)
+    sa_name: deployer
+    sa_namespace: mycloud-prod
+    policy: deployer-prod
     token_ttl: 900

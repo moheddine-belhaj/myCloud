@@ -11,7 +11,7 @@ rules:
     resources: ["applications"]
     verbs: ["create", "patch", "delete", "get", "list", "watch"]
 ---
-# One binding per environment's deployer: dev here, prod with M7 PR 7b.
+# One binding per environment's deployer (prod since M7 PR 7b).
 apiVersion: rbac.authorization.k8s.io/v1
 kind: RoleBinding
 metadata:
@@ -25,6 +25,20 @@ subjects:
   - kind: ServiceAccount
     name: deployer
     namespace: mycloud-dev
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: mycloud-deployer-prod
+  namespace: argocd
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: mycloud-deployer
+subjects:
+  - kind: ServiceAccount
+    name: deployer
+    namespace: mycloud-prod
 ---
 # Vault checks the deployer's token by sending it to the API server (TokenReview) with that same
 # token, so no long-lived reviewer token is stored in Vault (the same setup as ESO in
@@ -42,6 +56,9 @@ subjects:
   - kind: ServiceAccount
     name: deployer
     namespace: mycloud-dev
+  - kind: ServiceAccount
+    name: deployer
+    namespace: mycloud-prod
 ---
 # Read pods, nothing else (M7 PR 5a): WatchStatus tells "building" from "starting" from the init
 # container. Bound per tenant namespace by tenant-base's RoleBinding mycloud-deployer-read, never

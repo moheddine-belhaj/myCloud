@@ -6,7 +6,7 @@ differs, so re-running changes nothing.
 
 What it sets up: file audit device, KV v2 engine, policies, `userpass` + `kubernetes` auth, your admin
 login, and the roles the cluster logs in with: External Secrets Operator (`eso` for platform secrets,
-`eso-tenants` for tenant secrets) and the deployer (`deployer-dev`, writes tenant secrets, M7 PR 4b).
+`eso-tenants` for tenant secrets) and the deployers (`deployer-dev`, `deployer-prod`: write tenant secrets, M7 PR 4b/7b).
 
 | Folder | What it holds |
 |--------|---------------|
