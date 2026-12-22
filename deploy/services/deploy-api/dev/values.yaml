@@ -1,6 +1,6 @@
 # deploy-api in dev. image.tag is written by CI (dev): don't edit by hand.
 environment: dev
 image:
-  tag: sha-fc55716
+  tag: sha-de17deb
 ingress:
   host: cloud-dev.mohedine.dev
