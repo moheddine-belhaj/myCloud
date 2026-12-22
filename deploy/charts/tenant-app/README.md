@@ -75,4 +75,4 @@ The build runs every time the pod starts, so a new commit on the branch goes liv
 - **Minimal Postgres images.** CNPG's `minimal` flavour is the smallest; extensions like pgvector would need `standard`.
 - **The app must listen on `PORT`.** A TCP probe on it gives the first start up to 2.5 minutes (install + build).
 
-Demo: `examples/demo-node-app`, deployed as `demo-mohedine.mohedine.dev`.
+Demo: `examples/demo-node-app`, deployed through deploy-api as `demo-mohedine.mohedine.dev` (M7 PR 7c).

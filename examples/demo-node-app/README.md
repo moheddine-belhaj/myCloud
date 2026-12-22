@@ -1,8 +1,10 @@
 # demo-node-app
 
 The demo tenant app of MyCloud (M6). Node.js standard library plus the `pg` driver for a visitor counter.
-Deployed by chart `tenant-app` as `demo-mohedine.mohedine.dev` (Application `app-mohedine-demo` in
-`deploy/argocd/tenants.yaml`); the chart clones only this folder of the repo (`source.path`).
+Deployed through deploy-api with the spec `backend/internal/deployspec/testdata/valid/demo.json` as
+`demo-mohedine.mohedine.dev` (since M7 PR 7c; in M6 the Applications were written by hand). The deployer makes
+`base-mohedine-demo` and `app-mohedine-demo`, and chart `tenant-app` clones only this folder of the repo
+(`source.path`). Steps: `Troubleshooting/deployer.md` §8.
 
 - `GET /` – a page with the greeting (`GREETING`), the visit number, Node.js version, pod name and uptime.
   With `DATABASE_URL` (the wire) each visit is a row in `visits` (created at start); without it the page says

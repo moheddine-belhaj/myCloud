@@ -379,7 +379,7 @@ under `secret/mycloud/qa`, the Cloudflare hostname, Access application and WAF h
 Done when no `*-qa` app or object is left, `cloud-qa.mohedine.dev` no longer resolves, `vault kv list
 secret/mycloud/qa` is empty, and a promote run brings dev's versions to prod.
 
-## PR 7b: deploy-api and the deployer in prod
+## PR 7b: deploy-api and the deployer in prod ✅
 
 | What | Where |
 |---|---|
@@ -400,3 +400,35 @@ By hand: before the merge the Vault entry `secret/mycloud/prod/deploy-db` and th
 Done when deploy-api and the deployer run in prod with dev's versions, a prod deploy (`hello`) reaches
 `https://hello-mohedine.mohedine.dev` through the live events, the prod deployer can write but not read
 `secret/tenants/prod/*` and nothing of dev, and deleting it removes everything.
+
+## PR 7c: the demo moves to the prod deployer ✅
+
+| What | Where |
+|---|---|
+| The demo's two Applications leave the repo; `tenants.yaml` keeps only the projects `tenant-system` and `tenants` | `deploy/argocd/tenants.yaml` |
+| The demo is deployed through the prod deploy-api from `demo.json`, at the same address `https://demo-mohedine.mohedine.dev` | `backend/internal/deployspec/testdata/valid/demo.json` |
+| CI no longer compares `demo.json` with the hand-written Application (gone); `TestRenderDemo` still pins its values | `.github/workflows/backend.yml` |
+| The isolation test also checks that the demo was made by the deployer (33 checks) | `scripts/tenant-isolation-test.sh` |
+
+The deployer names its Applications exactly like the M6 demo (`base-mohedine-demo`, `app-mohedine-demo`), but the
+admission policy won't let it take over ones it didn't create. So the hand-written pair is deleted first, then the
+spec is deployed: a few minutes of downtime, and the demo's database starts empty. Taking them over in place
+(adding the label by hand) was possible, but would have left the hand-written fields (`revision: "2"`,
+`targetRevision: main`) mixed with the deployer's.
+
+By hand, after the merge: delete the two Applications, deploy `demo.json`, run the isolation test. Steps:
+[Troubleshooting/deployer.md](../Troubleshooting/deployer.md#8-m7-pr-7c-the-demo-moves-to-the-prod-deployer).
+
+Done when the demo answers at its old address from Applications labelled `mycloud.dev/managed-by: deployer`, and
+`scripts/tenant-isolation-test.sh` ends with `33 checks, 0 failed`.
+
+## Outcome
+
+One `curl` with a spec deploys a tenant app: deploy-api checks and stores it, the deployer turns it into two Argo CD
+Applications over gRPC, secrets go to Vault without the platform ever reading them back, and the user follows
+pending → building → running live over SSE. Nothing about a tenant is written by hand any more, the deployer can't
+touch anything but tenant Applications, and the isolation test passes against a tenant it made. Two environments
+remain (dev, prod), and one promote moves images and the tenant chart release from dev to prod.
+
+Setup and checks: [Troubleshooting/deployer.md](../Troubleshooting/deployer.md),
+[Troubleshooting/deploy-api.md](../Troubleshooting/deploy-api.md).

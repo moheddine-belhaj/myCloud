@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # Tenant isolation test (M6 PR 4): proves what a tenant pod can and can't reach, and what the
 # API server refuses in a tenant namespace. Prints a ✅/❌ table and exits 1 if any line is ❌.
-# Needs cluster-admin kubectl access, jq, and the demo tenant (t-mohedine-demo, wired to its database).
+# Needs cluster-admin kubectl access, jq, and the demo tenant (t-mohedine-demo, wired to its database,
+# made by the deployer since M7 PR 7c).
 # How it works and the expected output: Troubleshooting/tenants.md, section 8.
 #
 #   scripts/tenant-isolation-test.sh            # run, then clean up
@@ -73,7 +74,7 @@ preflight() {
   $K -n argocd get appproject tenant-system >/dev/null
 }
 
-# start_probe_tenant creates a second tenant with tenant-base (like M7 will) and a runner pod in it.
+# start_probe_tenant creates a second tenant with tenant-base (like the deployer does) and a runner pod in it.
 # The runner listens on 8080, so the demo tenant has something to (fail to) reach as well.
 start_probe_tenant() {
   $K apply -f - >/dev/null <<EOF
@@ -213,6 +214,13 @@ metadata: { name: ext, namespace: $PROBE }
 spec: { ports: [{ port: 80 }], externalIPs: [1.2.3.4] }"
 }
 
+# owner_test records who made the demo tenant: its base Application must carry the deployer's label (M7).
+owner_test() {
+  local base=base-${DEMO#t-} got
+  got=$($K -n argocd get application "$base" -o jsonpath='{.metadata.labels.mycloud\.dev/managed-by}' 2>/dev/null || true)
+  record "demo made by the deployer" "argocd/$base" "deployer" "${got:-by hand}"
+}
+
 # report prints the table and the verdict.
 report() {
   local line mark name target expected got bad
@@ -233,6 +241,7 @@ main() {
   echo "Running checks ..."
   network_tests
   admission_tests
+  owner_test
   report
   exit "$FAILED"
 }

@@ -1,6 +1,7 @@
 # Roadmap: M7–M12, microservices and gRPC
 
-Done so far: [Milestones/](../Milestones/README.md) (foundation, auth M1–M4, monitoring M5, tenant runtime M6).
+Done so far: [Milestones/](../Milestones/README.md) (foundation, auth M1–M4, monitoring M5, tenant runtime M6,
+provisioner M7).
 This page is the plan from the provisioner on. Each milestone gets its own file in `Milestones/` when it starts.
 
 ## Services
@@ -159,7 +160,7 @@ Each deployer has the chart versions it uses in its own values, so a chart chang
 prod tenants only when prod's pinned version is bumped, the same way an image is promoted. CI fails when a chart
 changes without a version bump, and a workflow tags `<chart>-<version>` on `main`.
 
-## M7: provisioner (microservices + gRPC)
+## M7: provisioner (microservices + gRPC) ✅
 
 | PR | What |
 |---|---|
