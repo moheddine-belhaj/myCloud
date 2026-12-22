@@ -14,7 +14,7 @@ set -euo pipefail
 K=${KUBECTL:-kubectl}
 DEMO=${TENANT_NS:-t-mohedine-demo}
 PROBE=t-mohedine-probe
-PROBE_APP=base-mohedine-probe
+PROBE_APP="base-mohedine-probe"
 PLATFORM=${PLATFORM_NS:-mycloud-prod}
 CP1=${CP1_IP:-192.168.2.151}
 ROUTER=${ROUTER_IP:-192.168.2.1}
