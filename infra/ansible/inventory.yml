@@ -5,6 +5,6 @@ all:
     vault:
       hosts:
         vps:
-          ansible_host: VPS_PUBLIC_IP   # or the Host alias from ~/.ssh/config
-          ansible_user: VPS_USER
+          ansible_host: 173.212.211.125   # or the Host alias from ~/.ssh/config
+          ansible_user: moh
           ansible_python_interpreter: /usr/bin/python3

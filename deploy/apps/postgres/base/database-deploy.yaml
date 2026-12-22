@@ -1,4 +1,4 @@
-# deploy-api's database (M7): apps, revisions, audit events. Dev only for now.
+# deploy-api's database (M7): apps, revisions, phases, audit events. Every environment since M7 PR 7b.
 apiVersion: postgresql.cnpg.io/v1
 kind: Database
 metadata:

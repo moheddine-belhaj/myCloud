@@ -322,3 +322,76 @@ with code 1, retrying".
 | grpcurl: `FailedPrecondition … no Kubernetes access` | Deployer running outside a pod | Expected locally |
 | Stream ends after 30 minutes | By design: the caller reconnects | deploy-api does this in PR 5b |
 | `FAILED` "the platform could not apply this revision" | Argo CD gave up syncing (after its retries) | The real reason is on the Application: `k -n argocd get application app-dev-<user>-<app> -o jsonpath='{.status.operationState.message}'` |
+
+## 7. M7 PR 7b: deploy-api and the deployer in prod
+
+### Before the merge (on your PC, logged in to Vault as admin)
+
+```bash
+# 1. prod's deploy-api database password (hex, no line break)
+openssl rand -hex 24 | tr -d '\n' | vault kv put secret/mycloud/prod/deploy-db username=deploy password=-
+vault kv get -field=password secret/mycloud/prod/deploy-db | wc -c      # 48
+
+# 2. Vault policy and role for the prod deployer (the patch adds them to the playbook)
+cd infra/ansible && ansible-playbook vault-configure.yml --limit localhost -K && cd -
+vault policy read deployer-prod                                          # tenants/prod/* only
+vault read -field=token_policies auth/kubernetes/role/deployer-prod      # [deployer-prod]
+```
+
+### After the merge
+
+Argo CD creates `deploy-api-prod` and `deployer-prod` with the placeholder tag `sha-REPLACEME`, so their pods wait
+for an image (`ImagePullBackOff`) until the first promote. Promote right away:
+
+GitHub → Actions → **promote** → Run workflow → approve. The commit `promote: dev → prod (… deploy-api=sha-… deployer=sha-… charts=tenant-charts-v…)`
+brings the images and the chart release tested in dev.
+
+```bash
+k -n argocd get application deploy-api-prod deployer-prod postgres-prod deployer-access   # Synced, Healthy
+k -n mycloud-prod get pods -l 'app.kubernetes.io/name in (deploy-api,deployer)'          # 1/1 Running
+k -n mycloud-prod get databaserole deploy -o jsonpath='{.status.applied}'; echo         # true
+k -n mycloud-prod logs deploy/deployer | grep listening       # "tenant_env":"","chart_revision":"tenant-charts-v…","vault_role":"deployer-prod"
+k -n mycloud-prod logs deploy/deploy-api | grep -E "status follower|listening"
+AS=--as=system:serviceaccount:mycloud-prod:deployer
+k auth can-i patch applications.argoproj.io -n argocd $AS    # yes
+```
+
+Vault as the prod deployer (write yes, read no, dev no):
+
+```bash
+export VAULT_TOKEN=$(k -n mycloud-prod create token deployer --duration=10m \
+  | vault write -field=token auth/kubernetes/login role=deployer-prod jwt=-)
+printf 'probe' | vault kv put secret/tenants/prod/mohedine/probe TOKEN=-   # Success
+vault kv get secret/tenants/prod/mohedine/probe                           # permission denied
+printf 'probe' | vault kv put secret/tenants/dev/mohedine/probe TOKEN=-    # permission denied
+vault kv metadata delete secret/tenants/prod/mohedine/probe               # cleanup
+unset VAULT_TOKEN
+```
+
+### A real prod deploy, end to end
+
+Same as dev (`Troubleshooting/deploy-api.md` §3), with `H='Host: cloud.mohedine.dev'` and a session from prod's
+auth (log in at `https://cloud.mohedine.dev`). Use another name than `demo`: the hand-written prod demo still owns
+`t-mohedine-demo` until PR 7c, and the admission policy refuses to let the deployer touch it (`502`, log
+`may only change or delete Applications it created`).
+
+```bash
+SPEC=$(jq '.name = "hello"' backend/internal/deployspec/testdata/valid/demo.json)
+curl -s -H "$H" -H "$C" -H "$J" -d "{\"spec\":$SPEC}" localhost:8000/api/deployments | jq '{status, url}'
+#   "url": "https://hello-mohedine.mohedine.dev"   (no -dev: prod naming)
+curl -sN -H "$H" -H "$C" "localhost:8000/api/deployments/hello/events?until=final"   # … running
+curl -s https://hello-mohedine.mohedine.dev | grep -o 'Hello[^<]*'
+k -n argocd get applications -l mycloud.dev/tenant-env=prod                          # base-mohedine-hello, app-mohedine-hello
+curl -s -X DELETE -H "$H" -H "$C" localhost:8000/api/deployments/hello               # 202
+```
+
+### Problems
+
+| Symptom | Cause | Fix |
+|---|---|---|
+| `deploy-api-prod` / `deployer-prod` `ImagePullBackOff` | Tag still `sha-REPLACEME` | Run promote |
+| promote: `deploy-api has no valid tag in dev` | dev's values still have the placeholder | Push once to main so CI writes the tags |
+| deploy-api prod `/readyz` fails: `password authentication failed for user "deploy"` | The Vault entry was written after the pod started, or has a line break | `Troubleshooting/deploy-api.md` §4 (the same fix, with `prod`) |
+| Prod deploy with secrets: `PermissionDenied … login as deployer-prod` | Role or policy missing | Run the playbook (step 2 above) |
+| Prod deploy of `demo`: `502`, deployer log `may only change or delete Applications it created` | The hand-written prod demo owns those names | Expected until PR 7c; use another name |
+| Prod tenant Applications `unable to resolve 'main'`… or run `main` | `TENANT_CHART_REVISION` not promoted yet | Run promote; it copies dev's `tenant-charts-v…` |

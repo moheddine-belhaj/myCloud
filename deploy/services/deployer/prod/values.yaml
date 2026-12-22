@@ -1,0 +1,9 @@
+# deployer in prod (M7 PR 7b). image.tag and TENANT_CHART_REVISION are written by promote.yml (copied
+# from dev, the release tested there): don't edit by hand.
+environment: prod
+image:
+  tag: sha-REPLACEME
+env:
+  TENANT_ENV: "" # prod: tenants t-<user>-<app>, hosts <app>-<user>.mohedine.dev
+  VAULT_ROLE: deployer-prod # writes secret/tenants/prod/* only
+  TENANT_CHART_REVISION: main # replaced by the first promote with dev's tenant-charts-vX.Y.Z

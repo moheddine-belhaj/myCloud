@@ -1,2 +1,2 @@
 # Shared by all playbooks and roles.
-vault_addr: https://VAULT_FQDN:8200
+vault_addr: https://vault.mohedine.dev:8200

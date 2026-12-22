@@ -5,7 +5,7 @@ What the deployer may do in the cluster (M7 PR 4a; Vault token check in PR 4b). 
 
 ```mermaid
 flowchart LR
-  P[deployer pod<br/>SA mycloud-dev/deployer] -->|PATCH / DELETE applications| API[API server]
+  P[deployer pod<br/>SA mycloud-dev or mycloud-prod/deployer] -->|PATCH / DELETE applications| API[API server]
   API --> R{RBAC<br/>Role mycloud-deployer}
   R -->|allowed verb, resource, namespace| V{admission policy<br/>deployer-applications}
   V -->|tenant shape only| A[(Applications in argocd)]
@@ -26,6 +26,10 @@ RBAC can't look inside an object: with only the Role, the deployer could create 
 `rbac.yaml` also has the ClusterRole `mycloud-deployer-tenant-reader` (PR 5a): get/list/watch on pods. It is
 not bound cluster-wide: each tenant's `tenant-base` binds it in its own namespace (RoleBinding
 `mycloud-deployer-read`), so the deployer can read tenant pods for `WatchStatus` and never platform pods.
+
+Both deployers get the same rights (RoleBindings `mycloud-deployer-dev` and `mycloud-deployer-prod`, M7 PR 7b);
+what keeps them apart is the names: the dev deployer only ever writes `*-dev-*` Applications and `t-dev-*`
+namespaces, the prod deployer the others, and neither can touch an Application it didn't create.
 
 `rbac.yaml` also binds `system:auth-delegator` (PR 4b): Vault checks the deployer's token by sending a TokenReview
 to the API server with that same token, so Vault stores no long-lived reviewer token. The role only allows asking

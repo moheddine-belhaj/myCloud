@@ -4,4 +4,6 @@ resources:
   - cluster.yaml
   - databaserole-auth.yaml
   - database-auth.yaml
+  - databaserole-deploy.yaml   # deploy-api (M7)
+  - database-deploy.yaml
   - podmonitor.yaml        # CNPG exporter for Prometheus (M5)
