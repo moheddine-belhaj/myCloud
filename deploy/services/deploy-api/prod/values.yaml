@@ -1,6 +1,6 @@
 # deploy-api in prod (M7 PR 7b). image.tag is written by promote.yml: don't edit by hand.
 environment: prod
 image:
-  tag: sha-REPLACEME
+  tag: sha-fc55716
 ingress:
   host: cloud.mohedine.dev

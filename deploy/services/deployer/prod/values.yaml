@@ -2,8 +2,8 @@
 # from dev, the release tested there): don't edit by hand.
 environment: prod
 image:
-  tag: sha-REPLACEME
+  tag: sha-fc55716
 env:
   TENANT_ENV: "" # prod: tenants t-<user>-<app>, hosts <app>-<user>.mohedine.dev
   VAULT_ROLE: deployer-prod # writes secret/tenants/prod/* only
-  TENANT_CHART_REVISION: main # replaced by the first promote with dev's tenant-charts-vX.Y.Z
+  TENANT_CHART_REVISION: tenant-charts-v1.2.0 # replaced by the first promote with dev's tenant-charts-vX.Y.Z
