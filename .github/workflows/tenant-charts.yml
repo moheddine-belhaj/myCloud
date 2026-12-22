@@ -4,6 +4,7 @@ name: tenant-charts
 # a chart change merged on main can't touch running tenants until the deployer is pointed at the
 # new tag. The version lives in deploy/charts/TENANT_CHARTS_VERSION.
 #   pull request: a change in tenant-base or tenant-app needs a new version, whose tag is still free
+#   (READMEs don't count: Helm doesn't render them, so a docs change needs no release)
 #   push to main: tag tenant-charts-v<version> on that commit, then point the dev deployer at it
 on:
   push:
@@ -11,6 +12,7 @@ on:
     paths:
       - "deploy/charts/tenant-base/**"
       - "deploy/charts/tenant-app/**"
+      - "!deploy/charts/tenant-*/**.md"
       - "deploy/charts/TENANT_CHARTS_VERSION"
       - ".github/workflows/tenant-charts.yml"
   pull_request:
@@ -34,7 +36,7 @@ jobs:
         run: |
           set -euo pipefail
           base="origin/${{ github.base_ref }}"
-          changed=$(git diff --name-only "$base"...HEAD -- deploy/charts/tenant-base deploy/charts/tenant-app)
+          changed=$(git diff --name-only "$base"...HEAD -- deploy/charts/tenant-base deploy/charts/tenant-app ':!*.md')
           if [ -z "$changed" ]; then echo "tenant charts unchanged"; exit 0; fi
           new=$(tr -d '[:space:]' < deploy/charts/TENANT_CHARTS_VERSION)
           old=$(git show "$base:deploy/charts/TENANT_CHARTS_VERSION" 2>/dev/null | tr -d '[:space:]' || true)

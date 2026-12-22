@@ -42,7 +42,8 @@ flowchart LR
 }
 ```
 
-More in `testdata/valid/` (`demo.json` is exactly the hand-written demo tenant of M6) and refused ones in
+More in `testdata/valid/` (`demo.json` is the demo tenant: the values of M6's hand-written demo, pinned by
+`TestRenderDemo`; since M7 PR 7c the prod demo is deployed from it) and refused ones in
 `testdata/invalid/`.
 
 ## Fields

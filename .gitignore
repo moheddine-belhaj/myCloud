@@ -11,3 +11,7 @@ age.txt
 *token*
 !/backend/internal/auth/token/
 !/backend/internal/auth/token/*.go
+
+# Real infra values (never commit)
+infra/ansible/local.vars.yml
+infra/ansible/inventory.local.yml

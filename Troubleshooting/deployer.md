@@ -113,8 +113,8 @@ try() { sed "$1" /tmp/good.yaml | k apply --dry-run=server $AS -f - 2>&1 | tail 
 | Another tenant's namespace | `try 's/namespace: t-dev-mohedine-probe/namespace: t-dev-alice-probe/'` | `denied … destination must be this cluster, namespace t-dev-mohedine-probe` |
 | kube-system | `try 's/namespace: t-dev-mohedine-probe/namespace: kube-system/'` | denied, same rule |
 | No label | `try '/managed-by/d'` | `denied … must carry mycloud.dev/managed-by=deployer` |
-| Take over the demo | `k -n argocd label application app-mohedine-demo mycloud.dev/managed-by=deployer --dry-run=server $AS` | `denied … may only change or delete Applications it created` |
-| Delete the demo | `k -n argocd delete application app-mohedine-demo --dry-run=server $AS` | denied, same rule |
+| Take over a platform app | `k -n argocd label application tenant-policies mycloud.dev/managed-by=deployer --dry-run=server $AS` | denied |
+| Delete a platform app | `k -n argocd delete application tenant-policies --dry-run=server $AS` | `denied … may only change or delete Applications it created` |
 | You (admin) are not limited | `sed 's/project: tenants/project: platform/' /tmp/good.yaml \| k apply --dry-run=server -f -` | `created (server dry run)` |
 
 ### End to end: deploy, open, delete
@@ -203,7 +203,7 @@ unset VAULT_TOKEN
 
 ### Admission policy: tenants only read their own path
 
-In the hand-written demo's namespace (labels `prod`/`mohedine`/`demo` once `base-mohedine-demo` has synced the new
+In the demo's namespace (labels `prod`/`mohedine`/`demo` once `base-mohedine-demo` has synced the new
 chart):
 
 ```bash
@@ -372,7 +372,7 @@ unset VAULT_TOKEN
 
 Same as dev (`Troubleshooting/deploy-api.md` §3), with `H='Host: cloud.mohedine.dev'` and a session from prod's
 auth (log in at `https://cloud.mohedine.dev`). Use another name than `demo`: the hand-written prod demo still owns
-`t-mohedine-demo` until PR 7c, and the admission policy refuses to let the deployer touch it (`502`, log
+`t-mohedine-demo` until PR 7c (§8), and the admission policy refuses to let the deployer touch it (`502`, log
 `may only change or delete Applications it created`).
 
 ```bash
@@ -395,3 +395,54 @@ curl -s -X DELETE -H "$H" -H "$C" localhost:8000/api/deployments/hello          
 | Prod deploy with secrets: `PermissionDenied … login as deployer-prod` | Role or policy missing | Run the playbook (step 2 above) |
 | Prod deploy of `demo`: `502`, deployer log `may only change or delete Applications it created` | The hand-written prod demo owns those names | Expected until PR 7c; use another name |
 | Prod tenant Applications `unable to resolve 'main'`… or run `main` | `TENANT_CHART_REVISION` not promoted yet | Run promote; it copies dev's `tenant-charts-v…` |
+
+## 8. M7 PR 7c: the demo moves to the prod deployer
+
+The merge changes nothing in the cluster: Argo CD doesn't watch `deploy/argocd/tenants.yaml`, and `k apply` never
+deletes what was removed from a file. The move is by hand, after the merge, with §7 done (prod deployer running).
+`https://demo-mohedine.mohedine.dev` is down from step 1 until the new build runs (a few minutes), and the visit
+counter starts again at 1: the demo's database goes with its namespace.
+
+### 1. Remove the hand-written demo
+
+```bash
+k -n argocd get application base-mohedine-demo app-mohedine-demo -L mycloud.dev/managed-by   # MANAGED-BY empty
+k -n argocd delete application app-mohedine-demo      # the finalizer removes the app, its database and the wire
+k -n argocd delete application base-mohedine-demo     # then the namespace
+k wait --for=delete namespace/t-mohedine-demo --timeout=10m
+```
+
+### 2. Deploy it through the prod API
+
+Setup of `$C`, `$J` and the port-forward: `Troubleshooting/deploy-api.md` §3, with a session from prod's auth.
+
+```bash
+H='Host: cloud.mohedine.dev'
+SPEC=$(cat backend/internal/deployspec/testdata/valid/demo.json)
+curl -s -H "$H" -H "$C" -H "$J" -d "{\"spec\":$SPEC}" localhost:8000/api/deployments | jq '{status, url}'
+#   "status": "applied", "url": "https://demo-mohedine.mohedine.dev"
+curl -sN -H "$H" -H "$C" "localhost:8000/api/deployments/demo/events?until=final"   # pending … building … running
+```
+
+### 3. Check
+
+| Test | Command | Expect |
+|---|---|---|
+| Made by the deployer | `k -n argocd get application base-mohedine-demo app-mohedine-demo -L mycloud.dev/managed-by,mycloud.dev/tenant-env` | both `deployer`, `prod`, Synced, Healthy |
+| Pinned charts | `k -n argocd get application app-mohedine-demo -o jsonpath='{.spec.source.targetRevision}'` | `tenant-charts-v…`, not `main` |
+| Same address | open `https://demo-mohedine.mohedine.dev` twice | `Hello from MyCloud`, `Visit #1`, then `Visit #2` |
+| Listed | `curl -s -H "$H" -H "$C" localhost:8000/api/deployments \| jq '.apps[].app'` | `"demo"` |
+| Isolation | `scripts/tenant-isolation-test.sh` | `33 checks, 0 failed`; the last line `demo made by the deployer` |
+| The deployer may change its own | `k -n argocd delete application app-mohedine-demo --dry-run=server --as=system:serviceaccount:mycloud-prod:deployer` | `deleted (server dry run)` |
+
+The isolation test needs `kubectl` itself (the `k` alias doesn't reach a script); `KUBECTL=…` changes it.
+
+### Problems
+
+| Symptom | Cause | Fix |
+|---|---|---|
+| Deploy `502`, deployer log `may only change or delete Applications it created` | A hand-written Application `base-`/`app-mohedine-demo` is still there | Step 1 |
+| Base Application `SyncFailed`: `namespace t-mohedine-demo is being terminated` | Deployed before the old namespace was gone | Wait; it retries, or `k wait --for=delete …` then deploy again |
+| Namespace stuck `Terminating` | A finalizer (CNPG cluster) left behind | `k -n t-mohedine-demo get cluster,pvc`; `k get ns t-mohedine-demo -o jsonpath='{.status.conditions}'` |
+| Isolation test `demo made by the deployer` ❌ `by hand` | Step 1 or 2 not done | Steps 1–2 |
+| Back to the old demo | Something is wrong and the address must work now | `curl -s -X DELETE -H "$H" -H "$C" localhost:8000/api/deployments/demo`, wait for the namespace to go, then `git show <commit before PR 7c>:deploy/argocd/tenants.yaml \| k apply -f -` |

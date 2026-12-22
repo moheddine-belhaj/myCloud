@@ -42,7 +42,7 @@ updates and admins are not affected.
 
 | Rule | Stops |
 |---|---|
-| An existing Application may only be changed or deleted if it carries `mycloud.dev/managed-by: deployer` (checked on `oldObject`) | taking over or deleting the hand-written demo, or any platform Application |
+| An existing Application may only be changed or deleted if it carries `mycloud.dev/managed-by: deployer` (checked on `oldObject`) | taking over or deleting a platform Application or one written by hand |
 | A written Application must carry that label | Applications the policy can't recognise later |
 | Name starts with `base-` or `app-` | anything else |
 | `base-*` = project `tenant-system`, path `deploy/charts/tenant-base`, release `base`; `app-*` = project `tenants`, path `deploy/charts/tenant-app`, release `app` | the workload chart running with the guardrail project's rights (it may create Namespaces), or any other folder of the repo (`deploy/platform/…`) |

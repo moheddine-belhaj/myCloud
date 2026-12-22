@@ -3,6 +3,10 @@
 Tenant apps run in namespaces `t-<user>-<app>`. Design: `Milestones/15-m6-tenant-runtime.md`.
 Files: `deploy/charts/tenant-base/`, `deploy/platform/tenant-policies/`, `deploy/argocd/tenants.yaml`.
 
+Since M7 PR 7c the demo tenant is deployed through deploy-api (`Troubleshooting/deployer.md` §8) and
+`tenants.yaml` holds only the two projects. Sections 2–6 are the M6 setup, when the demo's Applications were in
+that file; to change the demo now, deploy its spec again instead of editing `app-mohedine-demo`.
+
 ## 1. PID limit per pod (once per node, before the merge)
 
 Without it, a fork bomb in one pod can use every process ID of the node. k3s passes the limit to the kubelet.
@@ -285,12 +289,13 @@ scripts/tenant-isolation-test.sh                  # uses kubectl; KUBECTL=k3s-ku
 KEEP=1 scripts/tenant-isolation-test.sh           # keep the probe tenant afterwards, for digging
 ```
 
-Needs: cluster-admin access, `jq`, and the demo tenant from sections 5 and 6 (running, wired to its database).
+Needs: cluster-admin access, `jq`, and the demo tenant (running, wired to its database). Since M7 PR 7c the
+last check also wants it made by the deployer (`demo made by the deployer`): 33 checks.
 
 What it does:
 
 1. Creates a **second tenant** `t-mohedine-probe` with the real `tenant-base` chart (Application
-   `base-mohedine-probe` in project `tenant-system`, like M7 will), so the probe gets exactly the guardrails
+   `base-mohedine-probe` in project `tenant-system`, like the deployer does), so the probe gets exactly the guardrails
    every tenant gets. Its pod `runner` (official Node.js image, restricted) also listens on 8080, so there is
    something for the demo tenant to reach.
 2. **Network, from the probe tenant**: DNS and the internet on 443 must work; SMTP, SSH, the home router,
@@ -301,7 +306,9 @@ What it does:
 4. **Admission, dry run in the probe namespace** (nothing is created): a valid pod passes; privileged, hostPath,
    an image off the list, memory above 512 Mi, a memory limit 8× the request, LoadBalancer, NodePort and
    `externalIPs` are refused, each by the layer named in the check.
-5. Prints a table, deletes the probe tenant (Argo CD removes the namespace), and exits 1 if any line is ❌.
+5. **Owner** (M7 PR 7c): `base-mohedine-demo` carries `mycloud.dev/managed-by: deployer`, so the checks ran
+   against a tenant the deployer made, not one written by hand.
+6. Prints a table, deletes the probe tenant (Argo CD removes the namespace), and exits 1 if any line is ❌.
 
 The probe runs in its own tenant because the demo's quota is full: the web pod counts with its build
 container (512 Mi limit) and the database with 256 Mi, which is the whole 768 Mi.
@@ -314,8 +321,9 @@ Expected end of the output:
 ✅ demo web: own database     db-rw:5432                                          open      open
 ...
 ✅ Service with externalIPs   admission                                           refused   refused
+✅ demo made by the deployer  argocd/base-mohedine-demo                            deployer  deployer
 
-32 checks, 0 failed
+33 checks, 0 failed
 ```
 
 `blocked (timeout)` and `blocked (ECONNREFUSED)` both mean there is no path (kube-router drops or rejects).
@@ -323,7 +331,8 @@ Expected end of the output:
 
 | Symptom | Cause | Fix |
 |---|---|---|
-| Stops at `get cluster db` or `get deploy web` | Demo tenant not running | Sections 5 and 6 |
+| Stops at `get cluster db` or `get deploy web` | Demo tenant not running | Deploy it: `Troubleshooting/deployer.md` §8 |
+| `demo made by the deployer` ❌ `by hand` | The demo is still the M6 hand-written one | `Troubleshooting/deployer.md` §8 |
 | `timed out waiting for the condition` on `pod/runner` | Image pull, or the Application didn't sync | `k -n argocd get application base-mohedine-probe`; `k -n t-mohedine-probe describe pod runner` |
 | `internet: npm registry` blocked | Egress policy or node DNS / uplink | `k -n t-mohedine-probe get networkpolicy allow-internet -o yaml`; try from a node |
 | `platform: Redis` `name not found` | Your Redis Service has another name | `k -n mycloud-prod get svc`; the script takes the first name containing `redis` |
@@ -337,8 +346,8 @@ dev and prod are **platform** environments (qa was removed in M7 PR 7a): `promot
 images and the tenant chart release from `mycloud-dev` to `mycloud-prod`. Tenant apps are not part of that: there is one
 `t-<user>-<app>` per app in the cluster, and promoting the platform never copies or restarts them.
 
-Today, by hand, all tenant Applications live in `deploy/argocd/tenants.yaml` and read the charts from `main`.
-Two rules come with the provisioner (M7, see `docs/roadmap.md`):
+Since M7 every tenant's Applications are made by the deployer (the demo too, since PR 7c); none live in
+`deploy/argocd/tenants.yaml`. Two rules come with it (see `docs/roadmap.md`):
 
 | Rule | Why |
 |---|---|

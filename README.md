@@ -188,7 +188,7 @@ microservices and gRPC design, is in [`docs/roadmap.md`](docs/roadmap.md).
 | M4 | ForwardAuth, NetworkPolicies, Redis, three-layer rate limiting | Done |
 | M5 | Monitoring: Prometheus, Grafana, Loki, Alloy, alerts to Telegram | Done |
 | M6 | Tenant runtime: isolated namespace, Node.js app from Git, Postgres, wildcard subdomain, isolation tests | Done |
-| M7 | Provisioner as microservices: `deploy-api` (REST + SSE) and `deployer` (gRPC), spec v1, live status | In progress |
+| M7 | Provisioner as microservices: `deploy-api` (REST + SSE) and `deployer` (gRPC), spec v1, live status | Done |
 | M8 | Frontend: home page, login, 2FA, invite registration | Planned |
 | M9 | Canvas (MVP): drag, wire, Apply | Planned |
 | M10 | Operate: backups and restore tests, tenant alerts, mTLS between services, first invited users | Planned |

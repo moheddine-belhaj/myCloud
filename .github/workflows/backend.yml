@@ -210,8 +210,7 @@ jobs:
           cache-dependency-path: backend/go.sum
       - name: Render the deployment spec examples through the tenant charts
         # M7: every valid spec must render through both charts in prod ("") and dev (helm runs their
-        # values.schema.json) and validate, and the demo spec must give exactly the manifests of
-        # app-mohedine-demo.
+        # values.schema.json) and validate. The demo's values are pinned by TestRenderDemo (Go).
         run: |
           set -euo pipefail
           (cd backend && go build -o /tmp/specctl ./tools/specctl)
@@ -226,13 +225,6 @@ jobs:
             done
             echo "::endgroup::"
           done
-          yq -o=json 'select(.kind == "Application" and .metadata.name == "app-mohedine-demo") | .spec.source.helm.valuesObject' \
-            deploy/argocd/tenants.yaml > /tmp/hand.json
-          /tmp/specctl render -user mohedine -revision "$(jq -r .revision /tmp/hand.json)" -chart app \
-            backend/internal/deployspec/testdata/valid/demo.json > /tmp/spec.json
-          diff <(helm template app deploy/charts/tenant-app -f /tmp/hand.json) \
-               <(helm template app deploy/charts/tenant-app -f /tmp/spec.json)
-          echo "demo.json renders the same manifests as app-mohedine-demo"
       - name: Check the spec examples against spec.schema.json
         run: |
           pipx run check-jsonschema --check-metaschema backend/internal/deployspec/spec.schema.json

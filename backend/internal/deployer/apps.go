@@ -45,9 +45,9 @@ func (c Config) applicationPath(name string) string {
 	return "/apis/argoproj.io/v1alpha1/namespaces/" + c.ArgoNamespace + "/applications/" + name
 }
 
-// applications builds the two Argo CD Applications of a release, the same as the hand-written
-// demo tenant in deploy/argocd/tenants.yaml: tenant-base in project tenant-system first, then
-// tenant-app in project tenants, which retries until base has created the namespace.
+// applications builds the two Argo CD Applications of a release, the same pair the M6 demo tenant
+// was written with by hand: tenant-base in project tenant-system first, then tenant-app in
+// project tenants, which retries until base has created the namespace.
 func (c Config) applications(rel *deployspec.Release) (map[string]any, map[string]any) {
 	user, app := rel.Base.User, rel.Base.App
 	ns := deployspec.Namespace(user, app, c.Env)

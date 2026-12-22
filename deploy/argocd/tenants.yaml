@@ -1,10 +1,11 @@
-# Tenant apps (M6). Two projects split who may do what:
+# Tenant projects (M6). Two projects split who may do what:
 #   tenant-system – platform-owned guardrails of a tenant (chart tenant-base): the namespace,
 #                   quota, limits, network policies, rate limit. Only Applications made by the
-#                   platform (by hand now, the provisioner in M7) use it.
+#                   platform (the deployer, M7) use it.
 #   tenants       – the tenant's own workload (chart tenant-app, M6 PR 2): a short list of
 #                   namespaced kinds, nothing cluster-wide, no quota or policy changes except wires.
 # Both only reach namespaces t-*. Applied by hand: k apply -f deploy/argocd/tenants.yaml
+# No tenant lives here: since M7 PR 7c every tenant, the demo too, is made by the deployer through deploy-api.
 # See deploy/charts/tenant-base/README.md and Milestones/15-m6-tenant-runtime.md.
 apiVersion: argoproj.io/v1alpha1
 kind: AppProject
@@ -61,72 +62,3 @@ spec:
       kind: Cluster
     - group: external-secrets.io
       kind: ExternalSecret
----
-# Demo tenant: guardrails (M6 PR 1) and workload (M6 PR 2), namespace t-mohedine-demo,
-# https://demo-mohedine.mohedine.dev. Removing base-mohedine-demo deletes the namespace (finalizer).
-apiVersion: argoproj.io/v1alpha1
-kind: Application
-metadata:
-  name: base-mohedine-demo
-  namespace: argocd
-  finalizers:
-    - resources-finalizer.argocd.argoproj.io
-spec:
-  project: tenant-system
-  source:
-    repoURL: https://github.com/moheddine-belhaj/myCloud.git
-    targetRevision: main
-    path: deploy/charts/tenant-base
-    helm:
-      releaseName: base
-      valuesObject:
-        user: mohedine
-        app: demo
-  destination:
-    server: https://kubernetes.default.svc
-    namespace: t-mohedine-demo
-  syncPolicy:
-    automated:
-      prune: true
-      selfHeal: true
----
-apiVersion: argoproj.io/v1alpha1
-kind: Application
-metadata:
-  name: app-mohedine-demo
-  namespace: argocd
-  finalizers:
-    - resources-finalizer.argocd.argoproj.io
-spec:
-  project: tenants
-  source:
-    repoURL: https://github.com/moheddine-belhaj/myCloud.git
-    targetRevision: main
-    path: deploy/charts/tenant-app
-    helm:
-      releaseName: app
-      valuesObject:
-        user: mohedine
-        app: demo
-        runtime: "24"
-        source:
-          repo: https://github.com/moheddine-belhaj/myCloud.git
-          ref: main
-          path: examples/demo-node-app
-        env:
-          GREETING: Hello from MyCloud
-        database:                  # M6 PR 3: Postgres block, wired to web
-          enabled: true
-          version: "18"
-          wire: true
-        revision: "2"
-  destination:
-    server: https://kubernetes.default.svc
-    namespace: t-mohedine-demo
-  syncPolicy:
-    automated:
-      prune: true
-      selfHeal: true
-    retry:                         # waits for base-mohedine-demo to create the namespace
-      limit: 10
-      backoff: { duration: 15s, factor: 2, maxDuration: 5m }
