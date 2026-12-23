@@ -1,0 +1,9 @@
+# frontend (M8): dependencies, build output, the CSP generated at build time.
+# The repo's root .gitignore ignores every file named .gitignore, so add this one with: git add -f frontend/.gitignore
+node_modules/
+.next/
+out/
+next-env.d.ts
+*.tsbuildinfo
+nginx/csp.conf
+.unslop-anything/

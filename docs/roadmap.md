@@ -184,8 +184,14 @@ and its namespace, and `scripts/tenant-isolation-test.sh` passes against a tenan
 
 | Milestone | What |
 |---|---|
-| M8 | Frontend (Next.js): home page, login, 2FA, invite registration, on `auth`'s REST API |
+| M8 | Frontend (Next.js): animated home page, login, 2FA, invite registration, on `auth`'s REST API; its own service `web` (static export behind nginx). Plan: [Milestones/17-m8-frontend.md](../Milestones/17-m8-frontend.md) |
 | M9 | Canvas MVP (React Flow): drag Node.js and Postgres blocks, wire them, Apply → `deploy-api`, live status over SSE; tenant apps go public (the testing Access application is removed) |
 | M10 | Operate: tenant database backups and restore tests, tenant alerts, mTLS between services, first invited users |
 | M11 | LLM layer: `assistant` gRPC service, `DraftSpec` (text → spec v1, checked by the same validation) and `ExplainFailure` (server stream: events + Loki logs → a plain explanation) |
 | M12 | Custom domains (optional) |
+
+## Later (not scheduled)
+
+| Idea | What is decided | Open |
+|---|---|---|
+| Sign in with GitHub and Google | Lives in `auth` (no new service): one redirect route and one callback route per provider; auth links the provider identity to a user and hands out the same `__Host-session` cookie, so ForwardAuth, deploy-api and the frontend don't change. **Sign-up stays invite-only**: a first login with GitHub or Google only creates an account together with a valid invite code; it never creates one on a plain click. The login page gets "Continue with GitHub" and "Continue with Google" buttons | How exactly (flow for the invite code, linking to an existing account, 2FA together with a provider login) is decided before it's scheduled |

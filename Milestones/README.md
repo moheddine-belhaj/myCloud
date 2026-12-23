@@ -19,5 +19,6 @@
 | 14 | [M5: Monitoring](14-m5-monitoring.md) | Dec 2026 |
 | 15 | [M6: Tenant runtime](15-m6-tenant-runtime.md) | Dec 2026 |
 | 16 | [M7: Provisioner (microservices + gRPC)](16-m7-provisioner.md) | Dec 2026 |
+| 17 | [M8: Frontend (Next.js)](17-m8-frontend.md) | in progress |
 
 Next milestones (M8–M12): [docs/roadmap.md](../docs/roadmap.md).

@@ -1,0 +1,85 @@
+@import "tailwindcss";
+
+/* Design tokens (frontend/README.md#design-system). Tailwind turns each --color-* into utilities
+   such as bg-surface or text-muted. */
+@theme {
+  --color-bg: #000000;
+  --color-surface: #0a0a0b;
+  --color-surface-2: #121214;
+  --color-line: rgb(255 255 255 / 0.08);
+  --color-line-strong: rgb(255 255 255 / 0.16);
+  --color-fg: #fafafa;
+  --color-muted: #a1a1aa;
+  --color-faint: #7c7c87;
+
+  --color-accent: #8b5cf6;
+  --color-accent-2: #3b82f6;
+  --color-accent-fg: #c4b5fd;
+
+  --color-pending: #a1a1aa;
+  --color-building: #f5b544;
+  --color-starting: #38bdf8;
+  --color-running: #34d399;
+  --color-failed: #fb7185;
+
+  --font-sans: var(--font-geist-sans), ui-sans-serif, system-ui, sans-serif;
+  --font-mono: var(--font-geist-mono), ui-monospace, monospace;
+
+  --radius-card: 1rem;
+
+  --animate-pulse-soft: pulse-soft 1.6s ease-in-out infinite;
+
+  @keyframes pulse-soft {
+    0%,
+    100% {
+      opacity: 1;
+      transform: scale(1);
+    }
+    50% {
+      opacity: 0.45;
+      transform: scale(0.8);
+    }
+  }
+}
+
+:root {
+  color-scheme: dark;
+}
+
+html {
+  background: var(--color-bg);
+  color: var(--color-fg);
+  -webkit-font-smoothing: antialiased;
+}
+
+::selection {
+  background: rgb(139 92 246 / 0.35);
+}
+
+:focus-visible {
+  outline: 2px solid var(--color-accent);
+  outline-offset: 2px;
+}
+
+@utility bg-dots {
+  background-image: radial-gradient(circle at 1px 1px, rgb(255 255 255 / 0.09) 1px, transparent 0);
+  background-size: 24px 24px;
+}
+
+@utility bg-lines {
+  background-image:
+    linear-gradient(to right, rgb(255 255 255 / 0.05) 1px, transparent 1px),
+    linear-gradient(to bottom, rgb(255 255 255 / 0.05) 1px, transparent 1px);
+  background-size: 64px 64px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}

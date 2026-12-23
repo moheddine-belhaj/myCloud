@@ -1,0 +1,25 @@
+# web (M8): the frontend, a static Next.js export served by unprivileged nginx. See frontend/README.md.
+image:
+  repository: ghcr.io/moheddine-belhaj/mycloud-web
+
+imagePullSecrets:
+  - name: ghcr-pull
+
+# Everything that isn't /api/*: Traefik picks the longest matching path, so /api/auth and
+# /api/deployments still reach their services. ratelimit comes from auth's release (same namespace).
+ingress:
+  enabled: true
+  path: /
+  middlewares: [ratelimit]
+
+# Only Traefik may reach it, and it can't connect anywhere: it only serves files.
+networkPolicy:
+  enabled: true
+  denyEgress: true
+
+tmpDir: true
+
+# nginx runs as the chart's non-root user (65532); its image's own user is not needed.
+resources:
+  requests: { cpu: 10m, memory: 16Mi }
+  limits: { memory: 64Mi }

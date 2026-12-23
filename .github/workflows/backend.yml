@@ -326,9 +326,9 @@ jobs:
               (cd "$(dirname "$k")" && kustomize edit set image "mycloud-$svc=$IMAGE_PREFIX-$svc:$tag")
             fi
           done
-          # Helm services
-          for v in deploy/services/*/dev/values.yaml; do
-            yq -i ".image.tag = \"$tag\"" "$v"
+          # Helm services built here (same list as the build matrix); web has its own workflow (frontend.yml)
+          for svc in auth deployer deploy-api; do
+            yq -i ".image.tag = \"$tag\"" "deploy/services/$svc/dev/values.yaml"
           done
           git diff --stat
       - name: Commit and push

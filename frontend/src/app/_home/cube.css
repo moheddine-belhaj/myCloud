@@ -1,0 +1,148 @@
+/* The CSS cube: the stand-in for the WebGL cube (cube-3d.ts) when a browser has no WebGL. Pure CSS 3D: each slab is a box of six faces.
+   Sizes come from custom properties so one place changes them; layout and scroll timeline:
+   frontend/README.md#the-cube-hero. */
+.cube-scene {
+  perspective: 1800px;
+  perspective-origin: 50% 30%;
+}
+
+.cube-group,
+.cube-slab {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  transform-style: preserve-3d;
+}
+
+.cube-group {
+  transform: rotateX(-24deg) rotateY(-38deg);
+  animation: cube-float 4.5s ease-in-out infinite;
+}
+
+@keyframes cube-float {
+  50% {
+    translate: 0 -10px;
+  }
+}
+
+.cube-slab {
+  --w: 300px;
+  width: 0;
+  height: 0;
+}
+
+.cube-face {
+  position: absolute;
+  left: calc(var(--w) / -2);
+  top: calc(var(--h) / -2);
+  width: var(--w);
+  height: var(--h);
+  backface-visibility: hidden;
+}
+
+.cube-face.is-top,
+.cube-face.is-bottom {
+  top: calc(var(--w) / -2);
+  height: var(--w);
+}
+
+.cube-face.is-top {
+  transform: rotateX(90deg) translateZ(calc(var(--h) / 2));
+}
+.cube-face.is-bottom {
+  transform: rotateX(-90deg) translateZ(calc(var(--h) / 2));
+}
+.cube-face.is-front {
+  transform: translateZ(calc(var(--w) / 2));
+}
+.cube-face.is-back {
+  transform: rotateY(180deg) translateZ(calc(var(--w) / 2));
+}
+.cube-face.is-right {
+  transform: rotateY(90deg) translateZ(calc(var(--w) / 2));
+}
+.cube-face.is-left {
+  transform: rotateY(-90deg) translateZ(calc(var(--w) / 2));
+}
+
+/* Slab 1: the accent lid. */
+.slab-accent .cube-face {
+  background: linear-gradient(160deg, #8f6cf7, #5b5bf0 55%, #3b6ff2);
+  box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.18);
+}
+.slab-accent .cube-face.is-top {
+  background:
+    radial-gradient(circle at 30% 25%, rgb(255 255 255 / 0.35), transparent 55%),
+    linear-gradient(135deg, #b39bff, #7c6cf6 45%, #4f7cf7);
+  border-radius: 10px;
+}
+.slab-accent .cube-face.is-right,
+.slab-accent .cube-face.is-back {
+  filter: brightness(0.7);
+}
+
+/* Slab 2: brushed metal. */
+.slab-metal .cube-face {
+  background: linear-gradient(180deg, #f4f4f5 0%, #c9c9cf 35%, #8b8b94 70%, #d4d4d8 100%);
+  box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.5);
+}
+.slab-metal .cube-face.is-top {
+  background: linear-gradient(135deg, #fafafa, #a1a1aa 50%, #e4e4e7);
+}
+.slab-metal .cube-face.is-right,
+.slab-metal .cube-face.is-back {
+  filter: brightness(0.62);
+}
+
+/* Slab 3: glass, with a glowing mark floating inside. */
+.slab-glass .cube-face {
+  background: linear-gradient(180deg, rgb(255 255 255 / 0.16), rgb(255 255 255 / 0.04));
+  box-shadow:
+    inset 0 0 0 1px rgb(255 255 255 / 0.4),
+    inset 0 0 24px rgb(167 139 250 / 0.18);
+}
+.slab-glass .cube-face.is-top {
+  background: rgb(255 255 255 / 0.05);
+}
+.cube-core {
+  position: absolute;
+  left: calc(var(--w) / -2);
+  top: calc(var(--h) / -2);
+  width: var(--w);
+  height: var(--h);
+  display: grid;
+  place-items: center;
+  background: radial-gradient(closest-side, rgb(139 92 246 / 0.35), transparent);
+}
+
+/* Slab 4: graphite. */
+.slab-graphite .cube-face {
+  background: linear-gradient(180deg, #3a3c4c, #23242f);
+  box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.12);
+}
+.slab-graphite .cube-face.is-right,
+.slab-graphite .cube-face.is-back {
+  filter: brightness(0.7);
+}
+
+/* Slab 5: black base with a dot grid. */
+.slab-dark .cube-face {
+  background-color: #0b0b0e;
+  background-image: radial-gradient(circle at 1px 1px, rgb(255 255 255 / 0.16) 1px, transparent 0);
+  background-size: 9px 9px;
+  box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.1);
+}
+.slab-dark .cube-face.is-right,
+.slab-dark .cube-face.is-back {
+  filter: brightness(0.7);
+}
+
+.cube-glow {
+  background: radial-gradient(closest-side, rgb(139 92 246 / 0.45), rgb(59 130 246 / 0.12) 55%, transparent);
+}
+
+.wordmark {
+  font-weight: 900;
+  letter-spacing: -0.06em;
+  line-height: 0.8;
+}

@@ -91,6 +91,13 @@ networkPolicy:
   prometheusNamespace: monitoring
   prometheusLabels:
     app.kubernetes.io/name: prometheus
+  # M8: true adds Egress to policyTypes without rules, so the pods can't connect anywhere
+  # (for services that only answer, like web).
+  denyEgress: false
+
+# M8: mount an emptyDir at /tmp, for programs that need a writable /tmp on the read-only filesystem
+# (nginx writes its pid and temp files there).
+tmpDir: false
 
 resources:
   requests: { cpu: 20m, memory: 32Mi }
