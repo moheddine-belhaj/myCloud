@@ -38,7 +38,13 @@ curl -sI -H "$H" localhost:8000/ | grep -iE 'content-security|x-frame|strict-tra
 | No way out | `k -n mycloud-dev exec deploy/web -- wget -T 3 -qO- http://auth:8080/api/auth/version` | times out (egress closed; DNS too, so it may say `bad address`) |
 | APIs unaffected | `curl -s -H "$H" localhost:8000/api/deployments/_version` with a session | `{"service":"deploy-api",…}` |
 
-## 2. Problems
+## 2. M8 PR 2: after the merge
+
+Only the image changes. On `https://cloud-dev.mohedine.dev/`: the buttons are Egyptian blue; scrolling through
+"The stack" lights You, MyCloud, Cluster in turn; the demo window switches tabs by itself until you click one;
+DevTools → Console shows no `Refused to …`.
+
+## 3. Problems
 
 | Symptom | Cause | Fix |
 |---|---|---|
@@ -46,6 +52,8 @@ curl -sI -H "$H" localhost:8000/ | grep -iE 'content-security|x-frame|strict-tra
 | Pod `CrashLoopBackOff`, log `open() "/tmp/nginx.pid" failed (30: Read-only file system)` | `tmpDir` missing | `tmpDir: true` in `deploy/services/web/values.yaml`; chart `service` ≥ 0.4.0 |
 | Cube flat or missing, or the page doesn't pin on scroll | JavaScript blocked (CSP) or an old browser without CSS 3D | Console; see the next row |
 | Cube missing or drawn flat (the CSS stand-in), or the page doesn't pin on scroll | WebGL off or blocked in the browser (then the CSS cube shows, closed), or JavaScript blocked (next row) | Browser console; `chrome://gpu` |
+| A stack layer never lights up | The texts are shorter than half the screen (very tall window), so none crosses the middle | Expected only on very tall screens; the first layer stays lit |
+| The demo keeps switching tabs | Autoplay runs until you click a tab | Click any tab |
 | Fan noise or a slow laptop on the home page | The WebGL cube renders every frame while the hero is on screen | It pauses off screen; with "reduce motion" it draws one frame only |
 | Page loads but stays blank or nothing animates; console `Refused to execute inline script` | The CSP hashes don't match the HTML (a file edited after the build, or `csp.conf` from another build) | Always build with `npm run build` (it runs `scripts/csp.mjs`); rebuild the image |
 | `/api/auth/...` answers with web's 404 page | The auth or deploy-api Ingress is missing, so `/` catches everything | `k -n mycloud-dev get ingress`; sync `auth-dev`, `deploy-api-dev` |

@@ -20,36 +20,42 @@ Node 24. `npm run format` fixes formatting.
 
 ## Structure
 
-| Path                  | What                                                                                                                                                                                                                                                                      |
-| --------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `src/app/`            | Pages (App Router). `layout.tsx` (fonts, black theme), `page.tsx` (home, built from `_home/`), `login/` and `register/` (placeholders until PR 4 and 5), `design/` (every token and component on one page: `/design`), `not-found.tsx` (served as `404.html`), `icon.svg` |
-| `src/app/_home/`      | The home page: `cube-hero` (the pinned 3D cube, `cube.css`, `cube-geometry.ts`), `stack-strip`, `sections` (how it works, platform, features, spec, call to action), `nav`, `footer`; texts and links in `content.ts`                                                     |
-| `src/ui/`             | The design system: `Button`, `Input`, `Card`, `Badge`, `StatusPill`, `Container`, `SectionHeading`, `AnimationSlot`, `ComingSoon`, `GridBackground`, `Logo`, `cn`; tests in `ui.test.tsx`                                                                                 |
-| `src/app/globals.css` | Tailwind and the design tokens (`@theme`)                                                                                                                                                                                                                                 |
-| `scripts/csp.mjs`     | Builds the Content-Security-Policy after `next build` (see below); tests in `csp.test.mjs`                                                                                                                                                                                |
-| `nginx/`              | `default.conf` (the server) and `security-headers.conf`                                                                                                                                                                                                                   |
-| `Dockerfile`          | Two stages: Node builds, nginx serves                                                                                                                                                                                                                                     |
+| Path                  | What                                                                                                                                                                                                                                                                                                                        |
+| --------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `src/app/`            | Pages (App Router). `layout.tsx` (fonts, black theme), `page.tsx` (home, built from `_home/`), `login/` and `register/` (placeholders until PR 4 and 5), `design/` (every token and component on one page: `/design`), `not-found.tsx` (served as `404.html`), `icon.svg`                                                   |
+| `src/app/_home/`      | The home page: `cube-hero` (the pinned 3D cube, `cube.css`, `cube-geometry.ts`), `stack-strip`, `stack-diagram` (the isometric layers), `deploy-demo` (the Describe/Deploy/Run window), `line-icons`, `sections` (how it works, platform, features, spec, call to action), `nav`, `footer`; texts and links in `content.ts` |
+| `src/ui/`             | The design system: `Button`, `Input`, `Card`, `Badge`, `StatusPill`, `Container`, `SectionHeading`, `AnimationSlot`, `ComingSoon`, `GridBackground`, `Logo`, `cn`; tests in `ui.test.tsx`                                                                                                                                   |
+| `src/app/globals.css` | Tailwind and the design tokens (`@theme`)                                                                                                                                                                                                                                                                                   |
+| `scripts/csp.mjs`     | Builds the Content-Security-Policy after `next build` (see below); tests in `csp.test.mjs`                                                                                                                                                                                                                                  |
+| `nginx/`              | `default.conf` (the server) and `security-headers.conf`                                                                                                                                                                                                                                                                     |
+| `Dockerfile`          | Two stages: Node builds, nginx serves                                                                                                                                                                                                                                                                                       |
 
 ## Design system
 
-Dark by default, one accent, lots of space. Tokens live in `src/app/globals.css` and become Tailwind utilities
-(`bg-surface`, `text-muted`, `border-line`, …):
+Charcoal background, lots of space, three brand colours, laid out like a dev-tool site (encore.dev was the
+reference). Tokens live in `src/app/globals.css` and become Tailwind utilities (`bg-surface`, `text-muted`,
+`border-line`, …):
 
-| Token                                                  | Use                                                       |
-| ------------------------------------------------------ | --------------------------------------------------------- |
-| `bg`, `surface`, `surface-2`                           | page, cards, inputs and pills                             |
-| `fg`, `muted`, `faint`                                 | text: main, secondary, hints                              |
-| `line`, `line-strong`                                  | hairline borders                                          |
-| `accent` → `accent-2`                                  | violet → blue: primary buttons, glows, the gradient text  |
-| `pending`, `building`, `starting`, `running`, `failed` | deployment phases, the same names the deployer sends (M7) |
+| Token                                                  | Value                              | Use                                                       |
+| ------------------------------------------------------ | ---------------------------------- | --------------------------------------------------------- |
+| `bg`, `surface`, `surface-2`                           | `#0b0c0f`, `#111317`, `#181b21`    | page (charcoal, not pure black), cards, inputs and pills  |
+| `fg`, `muted`, `faint`                                 | `#f4f5f7`, `#9a9fab`, `#80858f`    | text: main, secondary (and the grey second line), labels  |
+| `line`, `line-strong`                                  | white at 8 % and 16 %              | hairline borders                                          |
+| `brand`, `brand-hover`                                 | `#1034a6` Egyptian blue, `#1a45cc` | primary buttons, the cube's lid, glows; **never text**    |
+| `accent`, `accent-fg`                                  | `#487bff` stone blue, `#9db8ff`    | focus ring, links, numbers in code; `accent-fg` for text  |
+| `signal`                                               | `#2ee6a6` mint green               | the one active thing: the lit layer, the open tab, a glow |
+| `pending`, `building`, `starting`, `running`, `failed` |                                    | deployment phases, the same names the deployer sends (M7) |
+
+Egyptian blue is too dark to read on charcoal (about 2:1), so it only fills surfaces. Mint green marks what is
+active or alive: the lit layer, the open tab, and the `running` phase (same colour). Red is kept for `failed`
+only, so nothing on the page looks like an error.
+
+Headings (`SectionHeading`): a small mono label in capitals (`label`), a white title whose second line is grey
+(`sub`), then one intro line. Hierarchy comes from type size and hairlines, not boxes. Line drawings are
+isometric wireframes (`_home/stack-diagram.tsx`, `_home/line-icons.tsx`).
 
 Fonts: Geist Sans and Geist Mono (package `geist`), bundled into the build, so no request leaves the site.
-Utilities: `bg-dots` (the canvas grid), `text-gradient`. `/design` shows all of it.
-
-Black background, white primary buttons, no gradient text, no arrows glued to buttons, no tracked-caps labels
-above headings: hierarchy comes from type size and hairlines, not containers. The violet accent is for the cube
-and code highlights. Icons: `lucide-react`
-(line icons, bundled, tree-shaken).
+Utilities: `bg-dots` (the canvas grid). `/design` shows all of it. Icons: `lucide-react` (bundled, tree-shaken).
 
 ## Animations
 
@@ -58,16 +64,38 @@ and code highlights. Icons: `lucide-react`
   to be a template habit). Every animation runs inside
   `gsap.matchMedia("(prefers-reduced-motion: no-preference)")`, so visitors who ask for less motion get the page
   still and fully visible; `globals.css` stops CSS animations for them too.
-- **Animation slots**: the explaining animations further down aren't built yet. `AnimationSlot name="…"` reserves
-  each one's frame at its final size (`deploy-flow`, `isolation`, `secrets`, `live-status`), so the layout doesn't
-  move when an animation replaces it.
+- **Animation slots**: the explaining animations in the platform rows aren't built yet. `AnimationSlot name="…"`
+  reserves each one's frame at its final size (`isolation`, `secrets`, `live-status`), so the layout doesn't move
+  when an animation replaces it. The `deploy-flow` slot is now the deploy demo (below).
+
+## The stack diagram
+
+`_home/stack-diagram.tsx`, section "The stack" under the hero. An isometric SVG of three slabs: **You** (repo and
+spec), **MyCloud** (provisioning, networking, policies, secrets), **Cluster** (k3s, Argo CD, Vault,
+Prometheus). The drawing is computed from a unit slab (`xy` projects x, y, z to the page), so changing `scale`,
+`thick` or `gap` redraws it.
+
+On desktop the drawing stays in place (`sticky`) while the three texts scroll past. An `IntersectionObserver`
+watches the middle of the screen: the text there is the active one, its slab turns mint green with a soft glow, its
+label goes white, and the other texts fade. No GSAP, no pin; with "reduce motion" the colours switch without a
+fade. On a phone the drawing sits above the texts. Texts: `stackLayers` in `content.ts`.
+
+## The deploy demo
+
+`_home/deploy-demo.tsx`, section "How it works". Three tabs, **Describe**, **Deploy**, **Run** (`steps` in
+`content.ts`), over a window with a simulated terminal on the left and the deployment status on the right; a
+mint-green glow sits under the window. The window says "Demo · simulated": nothing in it calls the API.
+
+It plays by itself: every 1.4 s the status moves one phase (pending → building → starting), and after four
+steps the next tab opens. Clicking a tab stops the autoplay. With "reduce motion" it doesn't play; a clicked tab
+shows its end state. The terminal lines are in `terminal` at the top of the file.
 
 ## The cube hero
 
 `_home/cube-hero.tsx`: the first screen. A layered cube in the middle of the word mark "MY · CLOUD". At rest it
 doesn't turn: it floats, and its slabs drift a little apart and settle again (top slabs a bit more), like it's
 breathing. It only turns while you scroll. It is **WebGL** (`three`, in `_home/cube-3d.ts`), with physically based materials so it reads
-as a real object: a glossy violet lid (clearcoat), brushed metal, glass that refracts what's inside it
+as a real object: a glossy Egyptian-blue lid (clearcoat), brushed metal, glass that refracts what's inside it
 (transmission), graphite, a dark base; lit by a generated studio environment (`RoomEnvironment`, so no image or HDR file is
 downloaded). Engravings, LEDs, the dot grid and the pulse line are drawn on small canvases at start-up and used as
 bump and glow maps, so the CSP stays strict. `three` is loaded after the page (dynamic `import()`), so it doesn't
@@ -75,9 +103,9 @@ slow down the first paint; the canvas fades in when it's ready.
 
 | Slab | Look                                                   | Label           |
 | ---- | ------------------------------------------------------ | --------------- |
-| 1    | violet lid, engraved logo and browser outline          | Web apps        |
-| 2    | brushed metal with server bays and green LEDs          | Backend & APIs  |
-| 3    | glass with a chrome knot turning inside                | AI assistant    |
+| 1    | Egyptian-blue lid, engraved logo and browser outline   | Web apps        |
+| 2    | brushed metal with server bays and blue LEDs           | Backend & APIs  |
+| 3    | glass with a chrome knot and a mint-green core inside  | AI assistant    |
 | 4    | graphite with an engraved Git branch and glowing nodes | DevOps & GitOps |
 | 5    | dark metal with a dot grid and a glowing pulse line    | Monitoring      |
 

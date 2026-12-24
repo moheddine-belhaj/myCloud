@@ -29,7 +29,7 @@ sequenceDiagram
 |---|---|---|
 | Service | `web`, its own microservice: `frontend/`, image `mycloud-web`, `deploy/services/web/{dev,prod}`, workflow `frontend.yml` | Frontend and backend build, deploy and fail independently |
 | Framework | Next.js (App Router) + TypeScript, **static export** | Plain files: no Node server in the cluster, nothing to patch at runtime, no secrets in the frontend |
-| Look | Black background, a classic dev-tool layout (sticky nav, centred hero, framed product visual, alternating sections, feature grid, footer), one violet→blue accent, Geist Sans/Mono, Lucide icons; Tailwind tokens in `globals.css` | Clean dev-tool style; layout first, details adjusted after review |
+| Look | Black background, a classic dev-tool layout (sticky nav, centred hero, framed product visual, alternating sections, feature grid, footer), charcoal with Egyptian blue `#1034A6` (buttons, surfaces), stone blue `#487BFF` (links, focus) and mint green `#2EE6A6` (the one active thing), mono labels and grey second lines in headings, isometric line drawings, Geist Sans/Mono, Lucide icons; Tailwind tokens in `globals.css` | Clean dev-tool style; layout first, details adjusted after review |
 | Animation | GSAP + ScrollTrigger + SVG; everything inside a `prefers-reduced-motion: no-preference` media query | Strong scroll animations, and a still version for everyone who asks for less motion |
 | Same origin | `/` → web, `/api/auth/*` → auth, `/api/deployments/*` → deploy-api (Traefik picks the longest path) | The `__Host-session` cookie only works on one origin: no CORS, no token in JavaScript |
 | Security | CSP with build-time hashes, `frame-ancestors 'none'`, nothing from other hosts, non-root nginx on a read-only filesystem, no egress | It hosts the login page |
@@ -39,7 +39,7 @@ sequenceDiagram
 | PR | What |
 |---|---|
 | 1 | **Foundation and layout**: Next.js, Tailwind, GSAP, Lucide, the design system, the full home page layout with empty animation slots (`src/ui`, `/design`), nginx with security headers and CSP hashes, the `web` service in dev, `frontend.yml` |
-| 2 | **Review round** on the layout and the cube hero: changes asked for after seeing it in the browser |
+| 2 | **Palette and sections** (encore.dev as reference): the new palette, headings with mono labels, the isometric stack diagram, the Describe/Deploy/Run demo window, the features grid with line drawings; the v7 hero stays |
 | 3 | **Section animations** in the `deploy-flow`, `isolation`, `secrets` and `live-status` slots (contents decided after the review); Lighthouse 95+ |
 | 4 | **Login**: API client, login, the 2FA step, logout, session guard, safe `next` redirects |
 | 5 | **Registration**: invite link, username checked with the same rule as auth, errors on the right field |
@@ -64,3 +64,17 @@ sequenceDiagram
 Done when `https://cloud-dev.mohedine.dev/` shows the cube hero and the home page layout, `/design` the design system,
 `/api/auth/version` still answers, the browser console shows no CSP violation, and the `web` pod runs 1/1 with a
 read-only filesystem. Checks: [Troubleshooting/web.md](../Troubleshooting/web.md).
+
+## PR 2: palette and sections
+
+| What | Where |
+|---|---|
+| Palette: charcoal background, Egyptian blue buttons and cube lid, stone blue links and focus, mint green for the active thing; logo and icon in blue | `frontend/src/app/globals.css`, `frontend/src/ui/`, `frontend/src/app/icon.svg`, `_home/cube-3d.ts`, `_home/cube.css` |
+| Headings: mono label in capitals, white title, grey second line | `frontend/src/ui/section-heading.tsx` |
+| "The stack": isometric drawing of You / MyCloud / Cluster; the layer you're reading lights up in mint green | `frontend/src/app/_home/stack-diagram.tsx` |
+| "How it works": tabs Describe, Deploy, Run over a simulated terminal and live status, marked as a demo | `frontend/src/app/_home/deploy-demo.tsx` |
+| "What you get": a grid with small isometric line drawings | `frontend/src/app/_home/line-icons.tsx`, `sections.tsx` |
+
+The cube hero is unchanged except its colours. Done when the home page on `cloud-dev.mohedine.dev` shows the new
+colours, the stack diagram lights one layer at a time while scrolling, the demo plays and stops on a click, and
+the console shows no CSP violation.

@@ -28,7 +28,7 @@ function Etching({ kind }: { kind: (typeof kinds)[number] }) {
           <line x1="200" y1="31" x2="250" y2="31" />
           <line x1="200" y1="46" x2="250" y2="46" />
         </g>
-        <g fill="#34d399">
+        <g fill="#487bff">
           <circle cx="34" cy="16" r="2.2" />
           <circle cx="34" cy="31" r="2.2" />
           <circle cx="34" cy="46" r="2.2" />
@@ -42,10 +42,10 @@ function Etching({ kind }: { kind: (typeof kinds)[number] }) {
         <polyline
           points="20,40 70,40 86,20 102,48 118,30 134,40 190,40 204,14 218,44 232,40 280,40"
           fill="none"
-          stroke="#34d399"
+          stroke="#487bff"
           strokeWidth="2"
           strokeLinejoin="round"
-          style={{ filter: "drop-shadow(0 0 4px #34d399)" }}
+          style={{ filter: "drop-shadow(0 0 4px #487bff)" }}
         />
       </svg>
     );
@@ -53,10 +53,10 @@ function Etching({ kind }: { kind: (typeof kinds)[number] }) {
   if (kind === "slab-graphite") {
     return (
       <svg viewBox="0 0 300 48" className="absolute inset-0 size-full" aria-hidden>
-        <g fill="none" stroke="rgb(196 181 253 / 0.7)" strokeWidth="2" strokeLinecap="round">
+        <g fill="none" stroke="rgb(157 184 255 / 0.7)" strokeWidth="2" strokeLinecap="round">
           <path d="M30 26 H270 M95 26 C125 26 125 12 158 12 H210 C232 12 232 26 255 26" />
         </g>
-        <g fill="#a78bfa">
+        <g fill="#9db8ff">
           <circle cx="30" cy="26" r="3.5" />
           <circle cx="95" cy="26" r="3.5" />
           <circle cx="158" cy="12" r="3.5" />
@@ -93,12 +93,12 @@ function Core() {
           <svg
             viewBox="0 0 120 60"
             className="h-[60px] w-32"
-            style={{ filter: "drop-shadow(0 0 8px #8b5cf6)" }}
+            style={{ filter: "drop-shadow(0 0 8px #2ee6a6)" }}
           >
-            <g fill="none" stroke="#c4b5fd" strokeWidth="3" strokeLinecap="round">
+            <g fill="none" stroke="#9ff5d6" strokeWidth="3" strokeLinecap="round">
               <path d="M20 30 L60 12 L100 30 L60 48 Z M20 30 L100 30 M60 12 L60 48" />
             </g>
-            <g fill="#8b5cf6" stroke="#ede9fe" strokeWidth="2.5">
+            <g fill="#2ee6a6" stroke="#e0fff3" strokeWidth="2.5">
               <circle cx="20" cy="30" r="6" />
               <circle cx="60" cy="12" r="6" />
               <circle cx="100" cy="30" r="6" />

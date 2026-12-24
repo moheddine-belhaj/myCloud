@@ -6,7 +6,7 @@ type Variant = "primary" | "secondary" | "ghost";
 type Size = "sm" | "md" | "lg";
 
 const variants: Record<Variant, string> = {
-  primary: "bg-fg text-bg hover:bg-white/85",
+  primary: "bg-brand text-white hover:bg-brand-hover",
   secondary: "border border-line-strong bg-surface-2 text-fg hover:border-accent/50 hover:bg-surface",
   ghost: "text-muted hover:bg-surface-2 hover:text-fg",
 };
@@ -24,7 +24,7 @@ type AsButton = Common & { href?: undefined } & Omit<ComponentProps<"button">, "
 // buttonClass returns the classes of a button, for elements that only look like one.
 export function buttonClass(variant: Variant = "primary", size: Size = "md", className?: string): string {
   return cn(
-    "inline-flex items-center justify-center gap-2 rounded-lg font-medium transition-colors duration-200",
+    "inline-flex items-center justify-center gap-2 rounded-lg font-medium whitespace-nowrap transition-colors duration-200",
     "disabled:pointer-events-none disabled:opacity-40 aria-disabled:pointer-events-none aria-disabled:opacity-40",
     variants[variant],
     sizes[size],

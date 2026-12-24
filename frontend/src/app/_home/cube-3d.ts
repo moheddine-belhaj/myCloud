@@ -104,7 +104,7 @@ function sideMaterials(
   return faces;
 }
 
-// buildSlabs creates the five slabs, top to bottom: violet lid, brushed metal, glass with the glowing core,
+// buildSlabs creates the five slabs, top to bottom: Egyptian-blue lid, brushed metal, glass with the glowing core,
 // graphite with a Git branch, dark base.
 function buildSlabs(): Mesh[] {
   const h = heights.map((x) => x * unit);
@@ -141,13 +141,13 @@ function buildSlabs(): Mesh[] {
     sideMaterials(
       () =>
         new MeshPhysicalMaterial({
-          color: new Color("#5b2ff2"),
-          roughness: 0.26,
-          envMapIntensity: 0.55,
+          color: new Color("#0c2a8c"),
+          roughness: 0.34,
+          envMapIntensity: 0.3,
           clearcoat: 1,
-          clearcoatRoughness: 0.12,
-          sheen: 0.4,
-          sheenColor: new Color("#b9a6ff"),
+          clearcoatRoughness: 0.18,
+          sheen: 0.15,
+          sheenColor: new Color("#487bff"),
         }),
       (m) => Object.assign(m, { bumpMap: lidLogo, bumpScale: 4 }),
       (m) => Object.assign(m, { bumpMap: lidFront, bumpScale: 3 }),
@@ -166,7 +166,7 @@ function buildSlabs(): Mesh[] {
     (c) => {
       c.fillStyle = "black";
       c.fillRect(0, 0, 1024, 210);
-      c.fillStyle = "#34d399";
+      c.fillStyle = "#487bff";
       [52, 107, 162].forEach((y) => {
         c.beginPath();
         c.arc(110, y, 8, 0, Math.PI * 2);
@@ -206,7 +206,7 @@ function buildSlabs(): Mesh[] {
       transmission: 1,
       thickness: 0.8,
       ior: 1.45,
-      attenuationColor: new Color("#c9b8ff"),
+      attenuationColor: new Color("#b9c9f0"),
       attenuationDistance: 3,
       clearcoat: 1,
       specularIntensity: 1,
@@ -215,10 +215,10 @@ function buildSlabs(): Mesh[] {
   const knot = new Mesh(
     new TorusKnotGeometry(0.42, 0.1, 220, 24, 2, 3),
     new MeshPhysicalMaterial({
-      color: "#e9e4ff",
+      color: "#e4ebff",
       metalness: 1,
       roughness: 0.08,
-      emissive: new Color("#7c3aed"),
+      emissive: new Color("#2ee6a6"),
       emissiveIntensity: 0.35,
       clearcoat: 1,
     }),
@@ -236,10 +236,10 @@ function buildSlabs(): Mesh[] {
     (c) => {
       c.fillStyle = "black";
       c.fillRect(0, 0, 1024, 210);
-      c.strokeStyle = "#34d399";
+      c.strokeStyle = "#487bff";
       c.lineWidth = 7;
       c.lineJoin = "round";
-      c.shadowColor = "#34d399";
+      c.shadowColor = "#487bff";
       c.shadowBlur = 18;
       c.beginPath();
       const pts = [
@@ -298,8 +298,8 @@ function buildSlabs(): Mesh[] {
     (c) => {
       c.fillStyle = "black";
       c.fillRect(0, 0, 1024, 160);
-      c.fillStyle = "#a78bfa";
-      c.shadowColor = "#8b5cf6";
+      c.fillStyle = "#9db8ff";
+      c.shadowColor = "#487bff";
       c.shadowBlur = 16;
       [
         [120, 80],
@@ -367,10 +367,10 @@ export function createCubeScene(canvas: HTMLCanvasElement, state: CubeState): Cu
   const key = new DirectionalLight("#ffffff", 2.2);
   key.position.set(-4, 8, 5);
   scene.add(key);
-  const rim = new PointLight("#8b5cf6", 30, 12, 1.6);
+  const rim = new PointLight("#487bff", 30, 12, 1.6);
   rim.position.set(-3, -1, -3);
   scene.add(rim);
-  const inner = new PointLight("#a78bfa", 6, 3, 2);
+  const inner = new PointLight("#2ee6a6", 6, 3, 2);
   scene.add(inner);
 
   const group = new Group();

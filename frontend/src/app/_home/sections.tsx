@@ -1,25 +1,20 @@
 import { AnimationSlot, Button, Container, SectionHeading, cn } from "@/ui";
-import { demoSpec, features, rows, steps } from "./content";
+import { demoSpec, features, rows } from "./content";
+import { DeployDemo } from "./deploy-demo";
+import { LineIcon } from "./line-icons";
 
-// HowItWorks lists the three steps of a deploy in order, then the frame of the deploy-flow animation.
+// HowItWorks is the three steps of a deploy, played in the simulated deploy window.
 export function HowItWorks() {
   return (
-    <section id="how" className="scroll-mt-16 py-28">
+    <section id="how" className="scroll-mt-16 border-t border-line py-28">
       <Container className="flex flex-col gap-14">
         <SectionHeading
-          title="From a spec to a live URL in three steps"
+          label="How it works"
+          title="From a spec to a live URL."
+          sub="In three steps."
           text="No YAML to write and no cluster to learn. The platform turns one small file into a running, isolated app."
         />
-        <ol className="grid gap-10 md:grid-cols-3 md:gap-8">
-          {steps.map((s, i) => (
-            <li key={s.title} className="flex flex-col gap-3 border-t border-line-strong pt-5">
-              <span className="font-mono text-sm text-muted">{i + 1}</span>
-              <h3 className="text-xl font-medium">{s.title}</h3>
-              <p className="leading-relaxed text-muted">{s.text}</p>
-            </li>
-          ))}
-        </ol>
-        <AnimationSlot name="deploy-flow" />
+        <DeployDemo />
       </Container>
     </section>
   );
@@ -33,7 +28,7 @@ export function Platform() {
         {rows.map((r, i) => (
           <div key={r.slot} className="grid items-center gap-12 md:grid-cols-2">
             <div className={cn("flex flex-col gap-6", i % 2 === 1 && "md:order-2")}>
-              <SectionHeading title={r.title} text={r.text} />
+              <SectionHeading label={r.label} title={r.title} text={r.text} />
               <ul className="flex flex-col divide-y divide-line border-y border-line">
                 {r.points.map((p) => (
                   <li key={p} className="py-3 text-fg">
@@ -50,23 +45,29 @@ export function Platform() {
   );
 }
 
-// Features is "What you get": one line per capability, the name and how the platform does it.
+// Features is "What you get": a grid of capabilities, each with a small line drawing.
 export function Features() {
   return (
     <section id="features" className="scroll-mt-16 border-t border-line py-28">
-      <Container className="grid gap-12 md:grid-cols-[minmax(0,1fr)_minmax(0,2fr)]">
+      <Container className="flex flex-col gap-14">
         <SectionHeading
-          title="What you get"
-          text="The parts you'd otherwise wire together yourself, already connected and locked down."
+          label="Features"
+          title="What you get."
+          sub="Already wired and locked down."
+          text="The parts you'd otherwise wire together yourself."
         />
-        <dl className="divide-y divide-line border-y border-line">
+        <ul className="grid border-t border-l border-line sm:grid-cols-2 lg:grid-cols-3">
           {features.map((f) => (
-            <div key={f.title} className="grid gap-1 py-5 sm:grid-cols-[14rem_minmax(0,1fr)] sm:gap-6">
-              <dt className="font-medium">{f.title}</dt>
-              <dd className="leading-relaxed text-muted">{f.text}</dd>
-            </div>
+            <li
+              key={f.title}
+              className="group flex flex-col gap-4 border-r border-b border-line p-8 transition-colors hover:bg-surface"
+            >
+              <LineIcon name={f.icon} />
+              <h3 className="mt-4 font-medium">{f.title}</h3>
+              <p className="leading-relaxed text-muted">{f.text}</p>
+            </li>
           ))}
-        </dl>
+        </ul>
       </Container>
     </section>
   );
@@ -81,9 +82,9 @@ function tokens(json: string) {
     const cls = isKey
       ? "text-accent-fg"
       : isString
-        ? "text-running"
+        ? "text-fg"
         : /^\d+$/.test(t)
-          ? "text-building"
+          ? "text-accent"
           : "text-muted";
     return (
       <span key={i} className={cls}>
@@ -100,7 +101,9 @@ export function Spec() {
       <Container className="grid items-center gap-12 md:grid-cols-2">
         <div className="flex flex-col gap-6">
           <SectionHeading
-            title="One small file describes your app"
+            label="Spec"
+            title="One small file"
+            sub="describes your app."
             text="The same file works from the API today and from the canvas tomorrow. It's checked before anything runs, so a typo fails fast instead of half-deploying."
           />
           <ul className="flex flex-col divide-y divide-line border-y border-line">
@@ -134,7 +137,8 @@ export function CallToAction() {
     <section className="border-t border-line py-28">
       <Container className="flex flex-col items-start gap-8 md:flex-row md:items-end md:justify-between">
         <h2 className="max-w-2xl text-balance text-4xl font-semibold tracking-tight sm:text-5xl">
-          Your next app is one Apply away.
+          Your next app
+          <span className="block text-muted">is one Apply away.</span>
         </h2>
         <div className="flex flex-wrap gap-3">
           <Button href="/register" size="lg">

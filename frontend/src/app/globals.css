@@ -3,24 +3,26 @@
 /* Design tokens (frontend/README.md#design-system). Tailwind turns each --color-* into utilities
    such as bg-surface or text-muted. */
 @theme {
-  --color-bg: #000000;
-  --color-surface: #0a0a0b;
-  --color-surface-2: #121214;
+  --color-bg: #0b0c0f;
+  --color-surface: #111317;
+  --color-surface-2: #181b21;
   --color-line: rgb(255 255 255 / 0.08);
   --color-line-strong: rgb(255 255 255 / 0.16);
-  --color-fg: #fafafa;
-  --color-muted: #a1a1aa;
-  --color-faint: #7c7c87;
+  --color-fg: #f4f5f7;
+  --color-muted: #9a9fab;
+  --color-faint: #80858f;
 
-  --color-accent: #8b5cf6;
-  --color-accent-2: #3b82f6;
-  --color-accent-fg: #c4b5fd;
+  --color-brand: #1034a6;
+  --color-brand-hover: #1a45cc;
+  --color-accent: #487bff;
+  --color-accent-fg: #9db8ff;
+  --color-signal: #2ee6a6;
 
-  --color-pending: #a1a1aa;
+  --color-pending: #9a9fab;
   --color-building: #f5b544;
-  --color-starting: #38bdf8;
-  --color-running: #34d399;
-  --color-failed: #fb7185;
+  --color-starting: #487bff;
+  --color-running: #2ee6a6;
+  --color-failed: #ff2400;
 
   --font-sans: var(--font-geist-sans), ui-sans-serif, system-ui, sans-serif;
   --font-mono: var(--font-geist-mono), ui-monospace, monospace;
@@ -53,7 +55,7 @@ html {
 }
 
 ::selection {
-  background: rgb(139 92 246 / 0.35);
+  background: rgb(72 123 255 / 0.35);
 }
 
 :focus-visible {
