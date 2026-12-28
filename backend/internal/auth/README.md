@@ -6,6 +6,7 @@ The auth service: handlers, business logic and its database layer. Includes TOTP
 - `verify.go` – `Verify`, the ForwardAuth endpoint for Traefik (M4), served only on the internal listener (`:8081/verify`): session cookie → `200` + `X-User-Id`/`X-User-Role` (admin only with 2FA) and `X-User-Name` once the account has a username (M7), `401` without a session, `403` for cross-site writes, `500` fails closed.
 - `ratelimit.go` – `Limiter`: failed-login counters in Redis (M4), see [Rate limiting](#rate-limiting).
 - `recorder.go` – `Recorder`: the hook `cmd/auth` uses to count lockouts and Redis errors as metrics (M5), see [Metrics](#metrics).
+- Captcha (M8): `GET /api/auth/captcha`, and the `X-Captcha-Token` check on login and register, see [Captcha](#captcha).
 - `clientip.go` – `ClientIP`: the caller's address from `CF-Connecting-IP` (IPv6 grouped by /64).
 - `service.go` – business logic: register, login, logout, invites, `CreateAdmin`, `SetUsername` (CLI, fills in a missing username, never changes one) and `NormalizeUsername` (lowercase + `deployspec.CheckUser`, so every username is a valid tenant owner), and the hourly cleanup of expired sessions and expired 2FA challenges. `Login` returns `*MFARequiredError` (not a failure) when 2FA is on.
 - `session.go` – session cookie handling and the middlewares `RequireSession`, `RequireAdmin` and `Protect` (rejects cross-site POSTs).
@@ -24,6 +25,41 @@ Flow: change a migration or query → run `sqlc generate` (see `backend/sqlc.yam
 
 Tables: `mfa_challenges` (half-finished logins, SHA-256 of the cookie token, attempt counter), `user_totp` (encrypted secret, `enabled_at`, `last_step` so each code works once), `recovery_codes` (SHA-256 only),
 `users` (argon2id hash, lowercase email, role), `invites` (single-use, only the SHA-256 of the code is stored), `sessions` (only the SHA-256 of the cookie token is stored, so a database leak does not leak logins).
+
+## Captcha
+
+Login and register need a Cloudflare Turnstile token (M8): a bot that skips the page and posts straight to the API
+gets `400 captcha_required`. The check sits in front of the work that matters: on login after the rate-limit
+check and before argon2id; on register before the invite is touched.
+
+| Piece | What |
+|---|---|
+| `GET /api/auth/captcha` | `{"siteKey":"…"}` for the browser; `""` means the captcha is off. The page asks at runtime, so the same `web` image works in dev and prod with different keys. |
+| Header `X-Captcha-Token` | The token from the widget, on `POST /api/auth/login` and `POST /api/auth/register`. A header, not a JSON field, because the bodies reject unknown fields. |
+| `internal/captcha` | `Verifier.Verify(ctx, token, remoteIP, action)`: posts to `https://challenges.cloudflare.com/turnstile/v0/siteverify` (JSON, 5 s timeout) with the secret, the token and `CF-Connecting-IP`. |
+| Action | The widget is rendered with `action` `login` or `register`; a token whose action is another form's is rejected, so one solved check can't be replayed on a different form. |
+| Config | `TURNSTILE_SECRET` and `TURNSTILE_SITE_KEY` from Vault `secret/mycloud/<env>/turnstile` (`secret`, `site-key`). Both empty = off (logged as `captcha off`). A secret without a site key stops auth from starting. |
+
+Answers when the check fails:
+
+| Case | Status | `error` |
+|---|---|---|
+| No token | 400 | `captcha_required` |
+| Wrong, expired (300 s), reused, or for another form | 400 | `captcha_failed` (logged as a warning with Cloudflare's error codes) |
+| Cloudflare unreachable, its `internal-error`, or a wrong secret | 503 | `captcha_unavailable` (logged as an error) |
+
+It fails closed: if Cloudflare can't be asked, nobody logs in. Cloudflare also carries all traffic through the
+tunnel, so when siteverify is down the site is usually down too.
+
+Keys per environment:
+
+| Env | Keys | Why |
+|---|---|---|
+| dev | Cloudflare's test keys: site key `1x00000000000000000000AA`, secret `1x0000000000000000000000000000000AA` | Every token passes, so Postman and scripts keep working: send `X-Captcha-Token: XXXX.DUMMY.TOKEN.XXXX`. The widget says "for testing only". |
+| prod | A real widget from the Cloudflare dashboard (Turnstile → Add widget, hostname `cloud.mohedine.dev`, mode Managed) | Real bot protection. Scripts can't log in anymore; use the `auth` CLI in the pod for admin work. |
+
+Tests: `internal/captcha/captcha_test.go` (fake siteverify), `captcha_test.go` here (each failure answer, no
+database needed), `cmd/auth` `TestNewCaptcha`.
 
 ## Rate limiting
 

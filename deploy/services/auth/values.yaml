@@ -42,9 +42,16 @@ externalSecrets:
   - name: auth-redis                # same Vault entry as the Redis ACL (PR 3)
     vaultPath: "mycloud/{{ .Values.environment }}/redis"
     keys: [password]
+  # M8: Cloudflare Turnstile on login and register. Both values empty = captcha off.
+  # See backend/internal/auth/README.md#captcha.
+  - name: auth-turnstile
+    vaultPath: "mycloud/{{ .Values.environment }}/turnstile"
+    keys: [secret, site-key]
 secretEnv:
   TOTP_KEY: { secret: auth-totp, key: key }
   REDIS_PASSWORD: { secret: auth-redis, key: password }
+  TURNSTILE_SECRET: { secret: auth-turnstile, key: secret }
+  TURNSTILE_SITE_KEY: { secret: auth-turnstile, key: site-key }
   
 # argon2id needs ~19 MiB per hash (PR 2); allow 4 parallel hashes plus headroom.
 resources:

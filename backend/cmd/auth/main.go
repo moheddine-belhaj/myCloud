@@ -20,6 +20,7 @@ import (
 	"github.com/moheddine-belhaj/mycloud/backend/internal/auth/keyring"
 	"github.com/moheddine-belhaj/mycloud/backend/internal/auth/migrations"
 	"github.com/moheddine-belhaj/mycloud/backend/internal/auth/password"
+	"github.com/moheddine-belhaj/mycloud/backend/internal/captcha"
 	"github.com/moheddine-belhaj/mycloud/backend/internal/database"
 	"github.com/moheddine-belhaj/mycloud/backend/internal/health"
 	"github.com/moheddine-belhaj/mycloud/backend/internal/httpserver"
@@ -63,6 +64,19 @@ func newLimiter(getenv func(string) string) (*auth.Limiter, func()) {
 		PoolSize:     10,
 	})
 	return auth.NewLimiter(rdb), func() { _ = rdb.Close() }
+}
+
+// newCaptcha turns on the Turnstile check for login and register when TURNSTILE_SECRET is set (M8).
+// TURNSTILE_SITE_KEY must then be set too: without it the browser shows no widget and every login fails.
+func newCaptcha(getenv func(string) string) (auth.CaptchaVerifier, string, error) {
+	secret, siteKey := getenv("TURNSTILE_SECRET"), getenv("TURNSTILE_SITE_KEY")
+	if secret == "" {
+		return nil, "", nil
+	}
+	if siteKey == "" {
+		return nil, "", errors.New("TURNSTILE_SITE_KEY is required when TURNSTILE_SECRET is set")
+	}
+	return captcha.New(secret), siteKey, nil
 }
 
 // sessionCleanupEvery is how often expired sessions are deleted.
@@ -187,7 +201,15 @@ func serve() error {
 	}
 	reg := metrics.New(version)
 	reg.WatchPool(func() metrics.PoolStats { return pool.Stat() })
-	api := auth.NewHandler(svc).WithLimiter(limiter).WithRecorder(newAuthMetrics(reg.Registerer()))
+	captchaCheck, siteKey, err := newCaptcha(os.Getenv)
+	if err != nil {
+		return err
+	}
+	if captchaCheck == nil {
+		slog.Warn("captcha off: TURNSTILE_SECRET is empty")
+	}
+	api := auth.NewHandler(svc).WithLimiter(limiter).WithRecorder(newAuthMetrics(reg.Registerer())).
+		WithCaptcha(captchaCheck, siteKey)
 	srv := &http.Server{
 		Addr:              cfg.Addr,
 		Handler:           reg.Instrument(newMux(api, database.Checker{Pool: pool}, migrator)),

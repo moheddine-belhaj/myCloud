@@ -26,6 +26,11 @@
               {
                 "key": "Content-Type",
                 "value": "application/json"
+              },
+              {
+                "key": "X-Captcha-Token",
+                "value": "{{captchaToken}}",
+                "description": "Turnstile token (M8). The dummy token passes with Cloudflare's test keys (dev); with the captcha off it is ignored."
               }
             ],
             "url": {
@@ -1700,6 +1705,10 @@
     {
       "key": "greeting2",
       "value": ""
+    },
+    {
+      "key": "captchaToken",
+      "value": "XXXX.DUMMY.TOKEN.XXXX"
     }
   ]
 }

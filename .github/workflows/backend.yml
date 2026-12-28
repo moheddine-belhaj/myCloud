@@ -115,11 +115,24 @@ jobs:
     runs-on: ubuntu-latest
     permissions:
       contents: read
+    env:
+      # Custom resources have no schema where kubeconform looks, so they are skipped up front instead of
+      # downloaded: only a 404 counts as "missing", a rate limit or timeout fails the job.
+      # Built-in kinds are cached between runs. See .github/workflows/README.md.
+      KUBECONFORM_VERSION: v0.7.0
+      KUBECONFORM_SKIP: Application,ApplicationSet,AppProject,ExternalSecret,ClusterSecretStore,Middleware,PodMonitor,ServiceMonitor,PrometheusRule,Cluster,Database,DatabaseRole
+      KUBECONFORM_CACHE: ${{ github.workspace }}/.kubeconform-cache
     steps:
       - uses: actions/checkout@v5
+      - name: Cache Kubernetes schemas
+        uses: actions/cache@v4
+        with:
+          path: .kubeconform-cache
+          key: kubeconform-${{ env.KUBECONFORM_VERSION }}-schemas
       - name: Install kubeconform
         run: |
-          curl -sSL https://github.com/yannh/kubeconform/releases/latest/download/kubeconform-linux-amd64.tar.gz \
+          mkdir -p "$KUBECONFORM_CACHE"
+          curl -sSfL "https://github.com/yannh/kubeconform/releases/download/$KUBECONFORM_VERSION/kubeconform-linux-amd64.tar.gz" \
             | sudo tar xz -C /usr/local/bin kubeconform
       - name: No plain Secrets in Git
         # Secret values live in Vault; Git only holds ExternalSecrets.
@@ -140,7 +153,7 @@ jobs:
             if grep -qE '^kind:[[:space:]]*Secret[[:space:]]*$' <<<"$out"; then
               echo "::error::$d renders a kind: Secret"; exit 1
             fi
-            kubeconform -strict -summary -ignore-missing-schemas - <<<"$out"
+            kubeconform -strict -summary -ignore-missing-schemas -skip "$KUBECONFORM_SKIP" -cache "$KUBECONFORM_CACHE" - <<<"$out"
             echo "::endgroup::"
           done
       - name: Lint, render and validate Helm services
@@ -155,8 +168,8 @@ jobs:
             if grep -qE '^kind:[[:space:]]*Secret[[:space:]]*$' <<<"$out"; then
               echo "::error::$svc/$env renders a kind: Secret"; exit 1
             fi
-            # ExternalSecret is a CRD without a built-in schema: skipped, not failed.
-            kubeconform -strict -summary -ignore-missing-schemas - <<<"$out"
+            # ExternalSecret, Middleware, … are custom resources: skipped (KUBECONFORM_SKIP), not failed.
+            kubeconform -strict -summary -ignore-missing-schemas -skip "$KUBECONFORM_SKIP" -cache "$KUBECONFORM_CACHE" - <<<"$out"
             echo "::endgroup::"
           done
       - name: Lint, render and validate Helm data services
@@ -171,7 +184,7 @@ jobs:
             if grep -qE '^kind:[[:space:]]*Secret[[:space:]]*$' <<<"$out"; then
               echo "::error::$name/$env renders a kind: Secret"; exit 1
             fi
-            kubeconform -strict -summary -ignore-missing-schemas - <<<"$out"
+            kubeconform -strict -summary -ignore-missing-schemas -skip "$KUBECONFORM_SKIP" -cache "$KUBECONFORM_CACHE" - <<<"$out"
             echo "::endgroup::"
           done
       - name: Lint, render and test the tenant charts
@@ -192,7 +205,7 @@ jobs:
             echo "::group::$chart"
             helm lint "$chart" -f "$chart/ci/test-values.yaml"
             out=$(helm template t "$chart" -f "$chart/ci/test-values.yaml")
-            kubeconform -strict -summary -ignore-missing-schemas - <<<"$out"
+            kubeconform -strict -summary -ignore-missing-schemas -skip "$KUBECONFORM_SKIP" -cache "$KUBECONFORM_CACHE" - <<<"$out"
             echo "::endgroup::"
           done
           refuse deploy/charts/tenant-base user=admin user=dev app=grafana app=cloud user=Mo app=a environment=prod environment=qa \
@@ -220,7 +233,7 @@ jobs:
               for chart in base app; do
                 /tmp/specctl render -user mohedine -env "$env" -chart "$chart" "$spec" > /tmp/values.json
                 out=$(helm template t "deploy/charts/tenant-$chart" -f /tmp/values.json)
-                kubeconform -strict -summary -ignore-missing-schemas - <<<"$out"
+                kubeconform -strict -summary -ignore-missing-schemas -skip "$KUBECONFORM_SKIP" -cache "$KUBECONFORM_CACHE" - <<<"$out"
               done
             done
             echo "::endgroup::"
@@ -247,7 +260,7 @@ jobs:
             version=$(jq -r .targetRevision <<<"$src"); release=$(jq -r .helm.releaseName <<<"$src")
             values=$(jq -r '.helm.valueFiles[0] | sub("^\\$values/"; "")' <<<"$src")
             out=$(helm template "$release" "$chart" --repo "$repo" --version "$version" -n monitoring -f "$values")
-            kubeconform -strict -summary -ignore-missing-schemas -skip CustomResourceDefinition - <<<"$out"
+            kubeconform -strict -summary -ignore-missing-schemas -skip "CustomResourceDefinition,Prometheus,Alertmanager,$KUBECONFORM_SKIP" -cache "$KUBECONFORM_CACHE" - <<<"$out"
             echo "::endgroup::"
           done
       - name: Check and unit-test the alert rules

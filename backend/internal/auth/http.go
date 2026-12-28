@@ -1,6 +1,7 @@
 package auth
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -13,6 +14,7 @@ import (
 	"time"
 
 	"github.com/moheddine-belhaj/mycloud/backend/internal/auth/password"
+	"github.com/moheddine-belhaj/mycloud/backend/internal/captcha"
 )
 
 // maxBodyBytes caps every JSON request body.
@@ -23,6 +25,16 @@ type Handler struct {
 	svc     *Service
 	limiter *Limiter
 	rec     Recorder
+	captcha CaptchaVerifier
+	siteKey string
+}
+
+// HeaderCaptcha carries the Turnstile token on login and register (M8). See README.md#captcha.
+const HeaderCaptcha = "X-Captcha-Token"
+
+// CaptchaVerifier checks a captcha token for one form ("login", "register"); captcha.Verifier is one.
+type CaptchaVerifier interface {
+	Verify(ctx context.Context, token, remoteIP, action string) error
 }
 
 // NewHandler returns the HTTP layer for svc.
@@ -44,8 +56,20 @@ func (h *Handler) WithLimiter(l *Limiter) *Handler {
 	return h
 }
 
+// WithCaptcha requires a Turnstile token on login and register (M8) and tells the browser siteKey;
+// a nil v keeps the captcha off.
+func (h *Handler) WithCaptcha(v CaptchaVerifier, siteKey string) *Handler {
+	h.captcha = v
+	h.siteKey = ""
+	if v != nil {
+		h.siteKey = siteKey
+	}
+	return h
+}
+
 // Routes registers the API routes on mux.
 func (h *Handler) Routes(mux *http.ServeMux) {
+	mux.HandleFunc("GET /api/auth/captcha", h.captchaConfig)
 	mux.HandleFunc("POST /api/auth/register", h.register)
 	mux.HandleFunc("POST /api/auth/login", h.login)
 	mux.HandleFunc("POST /api/auth/login/totp", h.loginTOTP)
@@ -73,7 +97,7 @@ type registerResponse struct {
 
 func (h *Handler) register(w http.ResponseWriter, r *http.Request) {
 	var req registerRequest
-	if !decodeJSON(w, r, &req) {
+	if !decodeJSON(w, r, &req) || !h.checkCaptcha(w, r, "register") {
 		return
 	}
 	u, err := h.svc.Register(r.Context(), req.InviteCode, req.Email, req.Username, req.Password)
@@ -110,7 +134,7 @@ func (h *Handler) login(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	ip := ClientIP(r)
-	if h.rateLimited(w, r, req.Email, ip) {
+	if h.rateLimited(w, r, req.Email, ip) || !h.checkCaptcha(w, r, "login") {
 		return
 	}
 	s, err := h.svc.Login(r.Context(), req.Email, req.Password, r.UserAgent())
@@ -371,6 +395,37 @@ func writeJSON(w http.ResponseWriter, status int, v any) {
 	w.Header().Set("Cache-Control", "no-store")
 	w.WriteHeader(status)
 	_ = json.NewEncoder(w).Encode(v)
+}
+
+type captchaResponse struct {
+	SiteKey string `json:"siteKey"`
+}
+
+// captchaConfig tells the browser which Turnstile site key to use; an empty key means the captcha is off.
+func (h *Handler) captchaConfig(w http.ResponseWriter, _ *http.Request) {
+	writeJSON(w, http.StatusOK, captchaResponse{SiteKey: h.siteKey})
+}
+
+// checkCaptcha verifies the request's Turnstile token for action and answers 400 or 503 when it fails.
+// It returns true when the request may go on: captcha off, or token accepted. See README.md#captcha.
+func (h *Handler) checkCaptcha(w http.ResponseWriter, r *http.Request, action string) bool {
+	if h.captcha == nil {
+		return true
+	}
+	err := h.captcha.Verify(r.Context(), r.Header.Get(HeaderCaptcha), r.Header.Get(HeaderClientIP), action)
+	switch {
+	case err == nil:
+		return true
+	case errors.Is(err, captcha.ErrMissing):
+		writeError(w, http.StatusBadRequest, "captcha_required", "Complete the human check, then try again.")
+	case errors.Is(err, captcha.ErrRejected):
+		slog.WarnContext(r.Context(), "captcha rejected", "action", action, "err", err)
+		writeError(w, http.StatusBadRequest, "captcha_failed", "The human check failed or expired. Please do it again.")
+	default:
+		slog.ErrorContext(r.Context(), "captcha unavailable", "action", action, "err", err)
+		writeError(w, http.StatusServiceUnavailable, "captcha_unavailable", "The human check can't be reached right now. Try again in a minute.")
+	}
+	return false
 }
 
 // rateLimited answers 429 with Retry-After when the caller is locked out.

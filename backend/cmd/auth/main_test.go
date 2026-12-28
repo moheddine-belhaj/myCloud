@@ -140,3 +140,18 @@ func TestNewLimiterOffWithoutRedis(t *testing.T) {
 		t.Fatal("newLimiter with REDIS_ADDR returned nil")
 	}
 }
+
+func TestNewCaptcha(t *testing.T) {
+	env := func(m map[string]string) func(string) string { return func(k string) string { return m[k] } }
+
+	if v, key, err := newCaptcha(env(nil)); v != nil || key != "" || err != nil {
+		t.Errorf("no secret: got %v %q %v, want captcha off", v, key, err)
+	}
+	if _, _, err := newCaptcha(env(map[string]string{"TURNSTILE_SECRET": "s"})); err == nil {
+		t.Error("secret without site key: want an error")
+	}
+	v, key, err := newCaptcha(env(map[string]string{"TURNSTILE_SECRET": "s", "TURNSTILE_SITE_KEY": "k"}))
+	if v == nil || key != "k" || err != nil {
+		t.Errorf("secret and site key: got %v %q %v, want captcha on", v, key, err)
+	}
+}

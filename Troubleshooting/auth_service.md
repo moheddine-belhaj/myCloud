@@ -22,6 +22,7 @@ Suggested location in the repo: `deploy/services/auth/README.md`
 - [M3 PR 2: 2FA setup, enable, disable](#m3-pr-2-2fa-setup-enable-disable)
 - [M3 PR 3: login with 2FA](#m3-pr-3-login-with-2fa)
 - [M7 PR 3a: usernames](#m7-pr-3a-usernames)
+- [M8: captcha (Cloudflare Turnstile)](#m8-captcha-cloudflare-turnstile)
 - [Connect to the database by hand](#connect-to-the-database-by-hand)
 - [Troubleshooting](#troubleshooting)
 
@@ -512,6 +513,68 @@ will refuse to deploy for it until an admin sets one.
 
 New registrations send it in the body: `{"inviteCode":"…","email":"…","username":"mohedine","password":"…"}`.
 Errors: `400 invalid_username`, `409 username_taken` (the invite stays usable).
+
+## M8: captcha (Cloudflare Turnstile)
+
+Put the keys in Vault **before** merging: the new ExternalSecret `auth-turnstile` needs the entry, or auth stays
+in `CreateContainerConfigError`. Values go through stdin, never on the command line.
+
+Dev, with Cloudflare's public test keys (every token passes; Postman keeps working):
+
+```bash
+vault kv put secret/mycloud/dev/turnstile site-key=1x00000000000000000000AA secret=-
+```
+
+Type `1x0000000000000000000000000000000AA`, Enter, then Ctrl+D.
+
+Prod, off until the forms call the API (M8 step 3), so the Postman collection still logs in:
+
+```bash
+vault kv put secret/mycloud/prod/turnstile site-key="" secret=""
+```
+
+Prod, on (real widget: Cloudflare dashboard → Turnstile → Add widget, hostname `cloud.mohedine.dev`, Managed):
+
+```bash
+read -rs SITE_KEY && vault kv put secret/mycloud/prod/turnstile site-key="$SITE_KEY" secret=- ; unset SITE_KEY
+```
+
+Paste the site key, Enter; then paste the secret key, Enter, Ctrl+D.
+
+After the merge:
+
+```bash
+k -n mycloud-dev get externalsecret auth-turnstile
+k -n mycloud-dev rollout restart deploy/auth
+k -n mycloud-dev logs deploy/auth | grep -i captcha
+```
+
+`get externalsecret` shows `SecretSynced`, and the log has no `captcha off` line.
+
+Dev sits behind Cloudflare Access, so test from inside the cluster, straight to Traefik:
+
+```bash
+k run captcha-test --rm -i --restart=Never --image=curlimages/curl -- sh -c '
+T=http://traefik.kube-system.svc.cluster.local; H="Host: cloud-dev.mohedine.dev"
+curl -s -H "$H" $T/api/auth/captcha; echo
+curl -s -H "$H" -H "Content-Type: application/json" -X POST $T/api/auth/login \
+  -d "{\"email\":\"nobody@example.com\",\"password\":\"wrong-password-123\"}"; echo
+curl -s -H "$H" -H "Content-Type: application/json" -H "X-Captcha-Token: XXXX.DUMMY.TOKEN.XXXX" -X POST $T/api/auth/login \
+  -d "{\"email\":\"nobody@example.com\",\"password\":\"wrong-password-123\"}"; echo'
+```
+
+Expected, line by line: `{"siteKey":"1x00000000000000000000AA"}`, then `captcha_required` (no token), then
+`invalid_credentials` (token accepted, the password check ran). In prod with the captcha off, the first line is
+`{"siteKey":""}` and logins work without the header.
+
+| Problem | Cause | Fix |
+|---|---|---|
+| auth `CreateContainerConfigError`, event `secret "auth-turnstile" not found` | No Vault entry `secret/mycloud/<env>/turnstile` | Create it as above, then `k -n mycloud-dev annotate externalsecret auth-turnstile force-sync=$(date +%s) --overwrite` |
+| auth exits: `TURNSTILE_SITE_KEY is required when TURNSTILE_SECRET is set` | Only the secret is in Vault | Add `site-key` (or empty both to turn the captcha off) |
+| Every login `503 captcha_unavailable`, log `invalid-input-secret` | Wrong secret, or the secret of another widget | Put the right secret in Vault, force-sync, `rollout restart` |
+| Every login `400 captcha_failed`, log `invalid-input-response` | Site key and secret are from different widgets, or the page's hostname isn't on the widget | Use the pair from one widget; add the hostname in the Turnstile settings |
+| The widget says "for testing only" in prod | Prod has the test keys | Put the real widget's keys in `secret/mycloud/prod/turnstile` |
+| Postman login `captcha_required` | The request has no `X-Captcha-Token` | Use the updated collection (`{{captchaToken}}`); in prod with the captcha on, use the browser |
 
 ## Connect to the database by hand
 
