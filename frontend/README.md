@@ -231,7 +231,7 @@ with every build, which is why the file is generated and not in Git. Styles that
 - `try_files $uri $uri.html $uri/index.html =404`: `/design` serves `design.html`; unknown paths get `404.html`.
 - `/_next/static/` (file names contain a content hash): cached for a year, `immutable`. HTML: `no-cache`, so a new
   deploy shows at once.
-- `/healthz`, `/readyz`: answered by nginx itself (the chart's probes). `/version.txt`: the image tag.
+- `/healthz`, `/readyz`: answered by nginx itself (the chart's probes). `/version.txt`: the image tag, written in the build stage (the nginx stage runs as user 101 and can't write into `/usr/share/nginx/html`).
 - Every location that sends files includes `security-headers.conf`, because nginx drops server-level
   `add_header` lines in a location that has its own.
 

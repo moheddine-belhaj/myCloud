@@ -6,6 +6,8 @@ COPY package.json package-lock.json ./
 RUN npm ci --no-audit --no-fund
 COPY . .
 RUN npm run build
+ARG VERSION=dev
+RUN printf '%s\n' "$VERSION" > out/version.txt
 
 FROM nginxinc/nginx-unprivileged:stable-alpine
 ARG VERSION=dev
@@ -14,6 +16,5 @@ COPY nginx/default.conf /etc/nginx/conf.d/default.conf
 COPY nginx/security-headers.conf /etc/nginx/mycloud/security-headers.conf
 COPY --from=build /app/nginx/csp.conf /etc/nginx/mycloud/csp.conf
 COPY --from=build /app/out /usr/share/nginx/html
-RUN printf '%s\n' "$VERSION" > /usr/share/nginx/html/version.txt
 EXPOSE 8080
 ENTRYPOINT ["nginx", "-g", "daemon off;"]

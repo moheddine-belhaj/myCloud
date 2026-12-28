@@ -59,5 +59,6 @@ DevTools → Console shows no `Refused to …`.
 | Page loads but stays blank or nothing animates; console `Refused to execute inline script` | The CSP hashes don't match the HTML (a file edited after the build, or `csp.conf` from another build) | Always build with `npm run build` (it runs `scripts/csp.mjs`); rebuild the image |
 | `/api/auth/...` answers with web's 404 page | The auth or deploy-api Ingress is missing, so `/` catches everything | `k -n mycloud-dev get ingress`; sync `auth-dev`, `deploy-api-dev` |
 | `429` on the home page | The shared rate limit (`ratelimit` middleware, per client IP) | Expected under load; values in `deploy/services/auth` (`rateLimit.*`) |
+| CI build fails at `printf '%s\n' "$VERSION" > /usr/share/nginx/html/version.txt` (exit code 1) | The nginx image runs as an unprivileged user (101); the web root belongs to root, so a `RUN` there can't write | Fixed: `version.txt` is written into `out/` in the Node build stage and copied with the site |
 | Old page after a deploy | Browser cached HTML | HTML is `no-cache`; hard reload. `/version.txt` shows the running tag |
 | `backend.yml` deploy-dev changed web's tag | An old `backend.yml` that bumps every service | Since M8 PR 1 it only bumps `auth`, `deployer`, `deploy-api` |
