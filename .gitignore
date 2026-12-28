@@ -15,3 +15,12 @@ age.txt
 # Real infra values (never commit)
 infra/ansible/local.vars.yml
 infra/ansible/inventory.local.yml
+
+node_modules/
+.next/
+out/
+next-env.d.ts
+*.tsbuildinfo
+nginx/csp.conf
+.unslop-anything/
+
