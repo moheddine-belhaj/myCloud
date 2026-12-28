@@ -54,6 +54,7 @@ DevTools → Console shows no `Refused to …`.
 | Cube missing or drawn flat (the CSS stand-in), or the page doesn't pin on scroll | WebGL off or blocked in the browser (then the CSS cube shows, closed), or JavaScript blocked (next row) | Browser console; `chrome://gpu` |
 | A stack layer never lights up | The texts are shorter than half the screen (very tall window), so none crosses the middle | Expected only on very tall screens; the first layer stays lit |
 | The demo keeps switching tabs | Autoplay runs until you click a tab | Click any tab |
+| `web` pod crashes, log says `too long parameter, probably missing terminating """ character` in `csp.conf` | The CSP grew past nginx's 4096-character limit for one value (more pages, more hashes) | Fixed in `scripts/csp.mjs`: the policy is written in parts (`$csp_0`, `$csp_1`, …) |
 | Fan noise or a slow laptop on the home page | The WebGL cube renders every frame while the hero is on screen | It pauses off screen; with "reduce motion" it draws one frame only |
 | Page loads but stays blank or nothing animates; console `Refused to execute inline script` | The CSP hashes don't match the HTML (a file edited after the build, or `csp.conf` from another build) | Always build with `npm run build` (it runs `scripts/csp.mjs`); rebuild the image |
 | `/api/auth/...` answers with web's 404 page | The auth or deploy-api Ingress is missing, so `/` catches everything | `k -n mycloud-dev get ingress`; sync `auth-dev`, `deploy-api-dev` |

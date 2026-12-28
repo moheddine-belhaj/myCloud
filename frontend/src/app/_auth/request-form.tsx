@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useState, type FormEvent } from "react";
 import { Badge, Button, Input, Textarea, cn } from "@/ui";
 import { appUrl, checkEmail, checkProject, checkRepo, checkUsername } from "./rules";
@@ -176,9 +177,18 @@ export function RequestForm() {
         onChange={set("repo")}
         error={errors.repo}
       />
-      <Button type="submit" size="lg" className="self-start">
-        Request an invite
-      </Button>
+      <div className="flex flex-col gap-3">
+        <Button type="submit" size="lg" className="self-start">
+          Request an invite
+        </Button>
+        <p className="text-xs leading-relaxed text-muted">
+          I use these details only to answer your request. See the{" "}
+          <Link href="/legal/privacy" className="text-accent-fg hover:underline">
+            Privacy Policy
+          </Link>
+          .
+        </p>
+      </div>
     </form>
   );
 }

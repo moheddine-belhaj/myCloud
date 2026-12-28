@@ -5,7 +5,7 @@ import { footerColumns } from "./content";
 export function Footer() {
   return (
     <footer className="border-t border-line">
-      <Container className="grid gap-12 py-16 md:grid-cols-[2fr_1fr_1fr_1fr]">
+      <Container className="grid gap-12 py-16 sm:grid-cols-2 md:grid-cols-[2fr_1fr_1fr_1fr_1fr]">
         <div className="flex flex-col gap-4">
           <Logo />
           <p className="max-w-xs text-sm text-muted">Deploy from Git to a cloud you run yourself.</p>

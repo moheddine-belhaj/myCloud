@@ -108,6 +108,35 @@ passwords 12–128 characters; recovery codes 16 characters `a–z`, `2–7`. Te
 A field's error clears as soon as you edit it. Passwords have a show/hide button instead of a "repeat"
 field. Wiring the forms to the API (and the request inbox) comes later.
 
+## Legal pages
+
+`/legal/imprint`, `/legal/terms`, `/legal/privacy`, `/legal/dpa`, built from `src/app/_legal/` and linked in the
+footer (column "Legal"). Written for German law and for what MyCloud is: a free, non-commercial learning project
+run by one person.
+
+| Page                      | What it covers                                                                                                                                                                                                                                                        |
+| ------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Imprint                   | Provider identification (§ 5 DDG), responsible for content (§ 18 MStV), consumer dispute line (§ 36 VSBG)                                                                                                                                                             |
+| Terms                     | Free learning project, no availability or backups, invite rules, acceptable use, ending, liability limited to intent and gross negligence (§§ 521, 599 BGB), German law                                                                                               |
+| Privacy Policy            | Art. 13 GDPR: controller, where data lives (home servers, OVHcloud for Vault, Cloudflare), logs and metrics (7 days), account data, sign-in limits (15–60 min), cookies (strictly necessary only, § 25 TDDDG), rights, supervisory authority (LfDI Baden-Württemberg) |
+| Data Processing Agreement | Art. 28 GDPR for personal data inside users' apps: instructions, security measures, sub-processors (Cloudflare, OVHcloud, GitHub), breach notice, deletion                                                                                                            |
+
+The operator's name, city (no street address, on purpose) and email are in one place: `src/app/_legal/operator.ts`. **Set a real email
+before going live**; the imprint must have one. Change `updated` whenever a text changes.
+
+The texts state facts about the platform. When one of these changes, update the matching page in the same PR:
+
+| Fact                                                           | Where it comes from                                                                |
+| -------------------------------------------------------------- | ---------------------------------------------------------------------------------- |
+| Logs and metrics kept 7 days                                   | `deploy/platform/monitoring/values-loki.yaml`, `values-kube-prometheus-stack.yaml` |
+| Sessions 7 days; sign-in limits 15 min and 1 h                 | `backend/internal/auth/service.go`, `ratelimit.go`                                 |
+| Password hashing, encrypted TOTP secret, hashed recovery codes | `backend/internal/auth/migrations/`                                                |
+| Sub-processors (Cloudflare, OVHcloud, GitHub)                  | `deploy/platform/cloudflared/`, Vault on the VPS, GHCR                             |
+| No backups of tenant databases                                 | `deploy/charts/tenant-base/`                                                       |
+
+Creating an account needs a ticked box accepting the Terms and the DPA; the invite request links the Privacy
+Policy. These texts are written carefully but are not legal advice.
+
 ## The cursor
 
 `src/ui/cursor.tsx`, mounted once in `layout.tsx`, so every page has it. On a mouse the system pointer is
@@ -170,8 +199,10 @@ nginx sends on every page (`nginx/security-headers.conf`):
 
 Why hashes: a static export has no server to add a fresh nonce per request, but Next.js writes small inline
 `<script>` tags into every page. `scripts/csp.mjs` reads every `.html` in `out/`, hashes each inline script and
-style (sha256), and writes `nginx/csp.conf` (`set $csp "…";`). The hashes change with every build, which is why
-the file is generated and not in Git. Styles that GSAP sets as `style="…"` attributes need
+style (sha256), and writes `nginx/csp.conf`. Every page adds hashes, and nginx refuses a quoted value longer
+than 4096 characters, so the policy is written in parts of at most 3000 characters (`set $csp_0 "…"; set $csp_1
+"…";`) and joined in `set $csp "$csp_0$csp_1…";` (`nginxConf`, tested in `csp.test.mjs`). The hashes change
+with every build, which is why the file is generated and not in Git. Styles that GSAP sets as `style="…"` attributes need
 `style-src-attr 'unsafe-inline'`; that allows CSS only, never script.
 
 ## nginx

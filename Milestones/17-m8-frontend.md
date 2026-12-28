@@ -90,3 +90,12 @@ the console shows no CSP violation.
 | "Get an invite" is now "Request an invite" everywhere | `frontend/src/app/_home/` |
 
 Nothing is sent yet; each form says so. Connecting them to auth (and an inbox for requests) is a later PR.
+
+### PR 2: legal pages
+
+| What | Where |
+|---|---|
+| Imprint, Terms, Privacy Policy, Data Processing Agreement for a German, non-commercial learning project | `frontend/src/app/legal/`, `frontend/src/app/_legal/` |
+| "Legal" column in the footer; nav and footer anchors work from every page (`/#how`) | `frontend/src/app/_home/content.ts`, `footer.tsx` |
+| Account creation needs the Terms and DPA accepted; the invite request links the Privacy Policy | `frontend/src/app/_auth/` |
+| CSP written in parts, so nginx accepts it however many pages there are | `frontend/scripts/csp.mjs` |

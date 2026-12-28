@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
 import { describe, expect, it } from "vitest";
-import { hashes, policy } from "./csp.mjs";
+import { hashes, nginxConf, policy } from "./csp.mjs";
 
 const sha = (s) => `'sha256-${createHash("sha256").update(s).digest("base64")}'`;
 
@@ -25,5 +25,15 @@ describe("csp", () => {
     expect(scriptSrc).not.toContain("unsafe-inline");
     expect(scriptSrc).not.toContain("unsafe-eval");
     expect(p).toContain("frame-ancestors 'none'");
+  });
+
+  it("splits a long policy into nginx-sized parts that join back exactly", () => {
+    const csp = Array.from({ length: 300 }, (_, i) => `'sha256-${String(i).padStart(44, "x")}'`).join(" ");
+    const conf = nginxConf(csp, 3000);
+    const parts = [...conf.matchAll(/^set \$csp_\d+ "([^"]*)";$/gm)].map((m) => m[1]);
+    expect(parts.length).toBeGreaterThan(1);
+    expect(parts.every((p) => p.length <= 3000)).toBe(true);
+    expect(parts.join("")).toBe(csp);
+    expect(conf).toMatch(/^set \$csp "\$csp_0\$csp_1/m);
   });
 });

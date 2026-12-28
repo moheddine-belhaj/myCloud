@@ -1,10 +1,10 @@
 export const repoUrl = "https://github.com/moheddine-belhaj/myCloud";
 
 export const navLinks = [
-  { href: "#how", label: "How it works" },
-  { href: "#platform", label: "Platform" },
-  { href: "#features", label: "Features" },
-  { href: "#spec", label: "Spec" },
+  { href: "/#how", label: "How it works" },
+  { href: "/#platform", label: "Platform" },
+  { href: "/#features", label: "Features" },
+  { href: "/#spec", label: "Spec" },
 ] as const;
 
 // layers are the cube's five slabs, top to bottom: what the platform runs for you.
@@ -138,9 +138,9 @@ export const footerColumns = [
   {
     title: "Product",
     links: [
-      { href: "#how", label: "How it works" },
-      { href: "#platform", label: "Platform" },
-      { href: "#features", label: "Features" },
+      { href: "/#how", label: "How it works" },
+      { href: "/#platform", label: "Platform" },
+      { href: "/#features", label: "Features" },
     ],
   },
   {
@@ -155,6 +155,15 @@ export const footerColumns = [
     links: [
       { href: "/login", label: "Sign in" },
       { href: "/register", label: "Request an invite" },
+    ],
+  },
+  {
+    title: "Legal",
+    links: [
+      { href: "/legal/imprint", label: "Imprint" },
+      { href: "/legal/terms", label: "Terms" },
+      { href: "/legal/privacy", label: "Privacy Policy" },
+      { href: "/legal/dpa", label: "Data Processing" },
     ],
   },
 ] as const;
