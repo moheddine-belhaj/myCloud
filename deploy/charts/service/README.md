@@ -1,6 +1,7 @@
 # service (Helm chart)
 
-One **generic chart** that deploys any MyCloud Go service (auth, later space, upload, file, ...).
+One **generic chart** that deploys any MyCloud service: the Go services (auth, deploy-api, deployer) and, since M8,
+the static frontend `web` (nginx).
 Instead of copying Deployment/Service/Ingress YAML per service, a service is just a small values file.
 
 ## Files
@@ -9,11 +10,11 @@ Instead of copying Deployment/Service/Ingress YAML per service, a service is jus
 - `values.yaml` – default values (resources, security context, probes port...). Every service inherits these.
 - `templates/` – Kubernetes manifests written as Go templates:
   - `_helpers.tpl` – reusable snippets (`service.name`, `service.selectorLabels`, `service.labels`). Files starting with `_` are not rendered on their own.
-  - `deployment.yaml` – pods, probes (`/healthz`, `/readyz`), resources, hardened security context.
+  - `deployment.yaml` – pods, probes (`/healthz`, `/readyz`), resources, hardened security context; with `tmpDir: true` an `emptyDir` at `/tmp` (see [Static sites](#static-sites-m8)).
   - `service.yaml` – ClusterIP Service in front of the pods; with `internalPort` set, a second port `internal` that no Ingress uses (auth's ForwardAuth endpoint).
   - `ingress.yaml` – Traefik Ingress, rendered only when `ingress.enabled: true`. `ingress.middlewares` adds the `router.middlewares` annotation (`<namespace>-<name>@kubernetescrd`, built by the helper `service.middlewares`).
   - `middlewares.yaml` – only with `forwardAuth.provide: true` (auth): the Traefik Middlewares `forwardauth` and `strip-identity` for the namespace (see below).
-  - `networkpolicy.yaml` – only with `networkPolicy.enabled: true`: the pods accept ingress only from the Traefik pods (`traefikNamespace` + `traefikLabels`), on ports `http` and `internal`; with `metrics.enabled` also from the Prometheus pods (`prometheusNamespace` + `prometheusLabels`) on port `metrics` only.
+  - `networkpolicy.yaml` – only with `networkPolicy.enabled: true`: the pods accept ingress only from the Traefik pods (`traefikNamespace` + `traefikLabels`), on ports `http` and `internal`; with `metrics.enabled` also from the Prometheus pods (`prometheusNamespace` + `prometheusLabels`) on port `metrics` only. With `networkPolicy.denyEgress: true` the pods may not open any connection (Egress without rules).
   - `servicemonitor.yaml` – only with `metrics.enabled: true`: Prometheus scrapes `/metrics` on the Service port `metrics` (see [Metrics](#metrics-m5)).
   - `serviceaccount.yaml` – only with `serviceAccount.create: true`: an own ServiceAccount, without a token unless `serviceAccount.automountToken` (see [gRPC services](#grpc-services-m7)).
   - `externalsecret.yaml` – one `ExternalSecret` per `externalSecrets` entry: ESO copies a Vault path into a Secret (sync wave -1, so it exists before the pods start).
@@ -88,3 +89,15 @@ Try it locally:
 helm template auth deploy/charts/service -n mycloud-dev \
   -f deploy/services/auth/values.yaml -f deploy/services/auth/dev/values.yaml
 ```
+
+## Static sites (M8)
+
+`web` (the Next.js frontend, `frontend/`) is plain files behind nginx, so it uses two options the Go services don't:
+
+| Value | Why |
+|---|---|
+| `tmpDir: true` | The root filesystem stays read-only; nginx writes its pid and temp files to an `emptyDir` at `/tmp` (64 Mi). |
+| `networkPolicy.denyEgress: true` | It only answers requests and never connects anywhere, so all egress is closed, DNS included. |
+
+The `ADDR`/`METRICS_ADDR` variables the chart always sets are ignored by nginx. Probes: nginx answers `/healthz`
+and `/readyz` itself (`frontend/nginx/default.conf`).

@@ -11,6 +11,10 @@ spec:
       {{- include "service.selectorLabels" . | nindent 6 }}
   policyTypes:
     - Ingress
+    {{- if .Values.networkPolicy.denyEgress }}
+    # No egress rules: the pods may not open any connection, DNS included.
+    - Egress
+    {{- end }}
   ingress:
     {{- if .Values.grpc.enabled }}
     {{- with .Values.grpc.clients }}

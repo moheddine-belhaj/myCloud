@@ -1,7 +1,6 @@
 .env.*
 CLAUDE.md
 .claude
-.gitignore
 .env
 *.env
 kubeconfig*

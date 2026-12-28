@@ -1,0 +1,103 @@
+@import "tailwindcss";
+
+/* Design tokens (frontend/README.md#design-system). Tailwind turns each --color-* into utilities
+   such as bg-surface or text-muted. */
+@theme {
+  --color-bg: #0b0c0f;
+  --color-surface: #111317;
+  --color-surface-2: #181b21;
+  --color-line: rgb(255 255 255 / 0.08);
+  --color-line-strong: rgb(255 255 255 / 0.16);
+  --color-fg: #f4f5f7;
+  --color-muted: #9a9fab;
+  --color-faint: #80858f;
+
+  --color-brand: #1034a6;
+  --color-brand-hover: #1a45cc;
+  --color-accent: #487bff;
+  --color-accent-fg: #9db8ff;
+  --color-signal: #2ee6a6;
+
+  --color-pending: #9a9fab;
+  --color-building: #f5b544;
+  --color-starting: #487bff;
+  --color-running: #2ee6a6;
+  --color-failed: #ff2400;
+
+  --font-sans: var(--font-geist-sans), ui-sans-serif, system-ui, sans-serif;
+  --font-mono: var(--font-geist-mono), ui-monospace, monospace;
+
+  --radius-card: 1rem;
+
+  --animate-pulse-soft: pulse-soft 1.6s ease-in-out infinite;
+
+  @keyframes pulse-soft {
+    0%,
+    100% {
+      opacity: 1;
+      transform: scale(1);
+    }
+    50% {
+      opacity: 0.45;
+      transform: scale(0.8);
+    }
+  }
+}
+
+:root {
+  color-scheme: dark;
+}
+
+html {
+  background: var(--color-bg);
+  color: var(--color-fg);
+  -webkit-font-smoothing: antialiased;
+}
+
+::selection {
+  background: rgb(72 123 255 / 0.35);
+}
+
+:focus-visible {
+  outline: 2px solid var(--color-accent);
+  outline-offset: 2px;
+}
+
+/* The custom cursor (src/ui/cursor.tsx) hides the system pointer only once it is drawing; text fields keep
+   the I-beam. */
+html.has-cursor,
+html.has-cursor * {
+  cursor: none;
+}
+
+html.has-cursor :is(input, textarea, select, [contenteditable="true"]) {
+  cursor: text;
+}
+
+.cursor-ring[data-hover="true"] {
+  border-color: var(--color-signal);
+  background-color: rgb(46 230 166 / 0.08);
+}
+
+@utility bg-dots {
+  background-image: radial-gradient(circle at 1px 1px, rgb(255 255 255 / 0.09) 1px, transparent 0);
+  background-size: 24px 24px;
+}
+
+@utility bg-lines {
+  background-image:
+    linear-gradient(to right, rgb(255 255 255 / 0.05) 1px, transparent 1px),
+    linear-gradient(to bottom, rgb(255 255 255 / 0.05) 1px, transparent 1px);
+  background-size: 64px 64px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
