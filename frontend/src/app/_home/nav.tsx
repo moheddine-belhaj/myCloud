@@ -31,7 +31,7 @@ export function Nav() {
             Sign in
           </Button>
           <Button href="/register" size="sm">
-            Get an invite
+            Request an invite
           </Button>
         </div>
         <button
@@ -63,7 +63,7 @@ export function Nav() {
                 Sign in
               </Button>
               <Button href="/register" className="flex-1">
-                Get an invite
+                Request an invite
               </Button>
             </div>
           </Container>

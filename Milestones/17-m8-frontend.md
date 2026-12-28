@@ -73,8 +73,20 @@ read-only filesystem. Checks: [Troubleshooting/web.md](../Troubleshooting/web.md
 | Headings: mono label in capitals, white title, grey second line | `frontend/src/ui/section-heading.tsx` |
 | "The stack": isometric drawing of You / MyCloud / Cluster; the layer you're reading lights up in mint green | `frontend/src/app/_home/stack-diagram.tsx` |
 | "How it works": tabs Describe, Deploy, Run over a simulated terminal and live status, marked as a demo | `frontend/src/app/_home/deploy-demo.tsx` |
+| Custom cursor: a small stone-blue circle that grows and turns mint over links and buttons; system cursor on touch screens and with "reduce motion" | `frontend/src/ui/cursor.tsx`, `layout.tsx`, `globals.css` |
 | "What you get": a grid with small isometric line drawings | `frontend/src/app/_home/line-icons.tsx`, `sections.tsx` |
 
 The cube hero is unchanged except its colours. Done when the home page on `cloud-dev.mohedine.dev` shows the new
 colours, the stack diagram lights one layer at a time while scrolling, the demo plays and stops on a click, and
 the console shows no CSP violation.
+
+### PR 2: auth pages (UI only)
+
+| What | Where |
+|---|---|
+| `/register`: "Request an invite" (name, email, username, project name with its URL, description, setup with a suggestion, optional repo) and "I have a code" (the fields of `POST /api/auth/register`) | `frontend/src/app/register/`, `frontend/src/app/_auth/` |
+| `/login`: email and password, then the 2FA step with the recovery-code option | `frontend/src/app/login/`, `frontend/src/app/_auth/login-form.tsx` |
+| Field rules copied from the backend, with tests | `frontend/src/app/_auth/rules.ts` |
+| "Get an invite" is now "Request an invite" everywhere | `frontend/src/app/_home/` |
+
+Nothing is sent yet; each form says so. Connecting them to auth (and an inbox for requests) is a later PR.

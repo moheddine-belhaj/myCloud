@@ -22,9 +22,9 @@ Node 24. `npm run format` fixes formatting.
 
 | Path                  | What                                                                                                                                                                                                                                                                                                                        |
 | --------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `src/app/`            | Pages (App Router). `layout.tsx` (fonts, black theme), `page.tsx` (home, built from `_home/`), `login/` and `register/` (placeholders until PR 4 and 5), `design/` (every token and component on one page: `/design`), `not-found.tsx` (served as `404.html`), `icon.svg`                                                   |
+| `src/app/`            | Pages (App Router). `layout.tsx` (fonts, black theme), `page.tsx` (home, built from `_home/`), `login/` and `register/` (the auth pages, UI only for now, built from `_auth/`), `design/` (every token and component on one page: `/design`), `not-found.tsx` (served as `404.html`), `icon.svg`                            |
 | `src/app/_home/`      | The home page: `cube-hero` (the pinned 3D cube, `cube.css`, `cube-geometry.ts`), `stack-strip`, `stack-diagram` (the isometric layers), `deploy-demo` (the Describe/Deploy/Run window), `line-icons`, `sections` (how it works, platform, features, spec, call to action), `nav`, `footer`; texts and links in `content.ts` |
-| `src/ui/`             | The design system: `Button`, `Input`, `Card`, `Badge`, `StatusPill`, `Container`, `SectionHeading`, `AnimationSlot`, `ComingSoon`, `GridBackground`, `Logo`, `cn`; tests in `ui.test.tsx`                                                                                                                                   |
+| `src/ui/`             | The design system: `Button`, `Input`, `Card`, `Badge`, `StatusPill`, `Container`, `Cursor`, `SectionHeading`, `Textarea`, `AnimationSlot`, `ComingSoon`, `GridBackground`, `Logo`, `cn`; tests in `ui.test.tsx`                                                                                                             |
 | `src/app/globals.css` | Tailwind and the design tokens (`@theme`)                                                                                                                                                                                                                                                                                   |
 | `scripts/csp.mjs`     | Builds the Content-Security-Policy after `next build` (see below); tests in `csp.test.mjs`                                                                                                                                                                                                                                  |
 | `nginx/`              | `default.conf` (the server) and `security-headers.conf`                                                                                                                                                                                                                                                                     |
@@ -89,6 +89,36 @@ mint-green glow sits under the window. The window says "Demo · simulated": noth
 It plays by itself: every 1.4 s the status moves one phase (pending → building → starting), and after four
 steps the next tab opens. Clicking a tab stops the autoplay. With "reduce motion" it doesn't play; a clicked tab
 shows its end state. The terminal lines are in `terminal` at the top of the file.
+
+## Auth pages
+
+`/register` and `/login`, built from `src/app/_auth/`. **UI only for now**: every form checks its fields and
+shows what would happen, and a "Preview · not connected to the server yet" line says so. Nothing is sent.
+
+| Page                                             | What it has                                                                                                                                                                                                                                                                                                                                             |
+| ------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `/register`, tab **Request an invite** (default) | Full name, email, username, project name (with the URL it would get, `<project>-<username>.mohedine.dev`), what it does, what it runs on, an optional GitHub repo. The setups match what the platform runs today (Node.js 24, Next.js, PostgreSQL 18) plus "something else"; the description suggests one (`suggestStack` in `stacks.ts`, by keywords). |
+| `/register`, tab **I have a code**               | The fields of `POST /api/auth/register`: invite code, email, username, password. A link with `?code=…` fills the code and opens this tab; `#code` opens it empty.                                                                                                                                                                                       |
+| `/login`                                         | Email and password (`POST /api/auth/login`), then the two-step check (`POST /api/auth/login/totp`): the 6-digit code, or a recovery code instead. In the preview the second step always shows.                                                                                                                                                          |
+
+The field rules in `rules.ts` copy the backend's, so a form never accepts what the API refuses: usernames and
+project names are 3–20 lowercase letters or digits starting with a letter, not reserved (`deployspec`);
+passwords 12–128 characters; recovery codes 16 characters `a–z`, `2–7`. Tests: `rules.test.ts`.
+
+A field's error clears as soon as you edit it. Passwords have a show/hide button instead of a "repeat"
+field. Wiring the forms to the API (and the request inbox) comes later.
+
+## The cursor
+
+`src/ui/cursor.tsx`, mounted once in `layout.tsx`, so every page has it. On a mouse the system pointer is
+replaced by a small stone-blue circle (20 px) that follows it closely. Over links, buttons and tabs it grows and
+turns mint; on click it shrinks; over text fields it disappears and the normal I-beam shows. It moves with
+`requestAnimationFrame` and transforms only, and the following is time-based, so it feels the same at 60 and
+144 Hz.
+
+The system pointer is hidden only once the custom one is drawing (class `has-cursor` on `<html>`, rules in
+`globals.css`), so if JavaScript fails the normal cursor stays. Touch screens (`pointer: coarse`) and "reduce
+motion" keep the system cursor. To make any element grow the ring, give it `data-cursor="hover"`.
 
 ## The cube hero
 

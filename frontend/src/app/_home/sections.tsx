@@ -142,7 +142,7 @@ export function CallToAction() {
         </h2>
         <div className="flex flex-wrap gap-3">
           <Button href="/register" size="lg">
-            Get an invite
+            Request an invite
           </Button>
           <Button href="/login" size="lg" variant="secondary">
             Sign in

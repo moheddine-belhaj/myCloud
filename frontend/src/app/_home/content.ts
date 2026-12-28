@@ -154,7 +154,7 @@ export const footerColumns = [
     title: "Account",
     links: [
       { href: "/login", label: "Sign in" },
-      { href: "/register", label: "Get an invite" },
+      { href: "/register", label: "Request an invite" },
     ],
   },
 ] as const;

@@ -350,7 +350,7 @@ export function CubeHero() {
             </p>
             <div data-intro className="mt-2 flex flex-wrap gap-3">
               <Button href="/register" size="lg">
-                Get an invite
+                Request an invite
               </Button>
               <Button href="#how" size="lg" variant="secondary">
                 See how it works
@@ -371,7 +371,7 @@ export function CubeHero() {
         </p>
         <div data-outro className="pointer-events-auto opacity-0">
           <Button href="/register" size="lg">
-            Get an invite
+            Request an invite
           </Button>
         </div>
       </div>

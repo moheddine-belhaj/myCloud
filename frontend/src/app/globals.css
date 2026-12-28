@@ -63,6 +63,22 @@ html {
   outline-offset: 2px;
 }
 
+/* The custom cursor (src/ui/cursor.tsx) hides the system pointer only once it is drawing; text fields keep
+   the I-beam. */
+html.has-cursor,
+html.has-cursor * {
+  cursor: none;
+}
+
+html.has-cursor :is(input, textarea, select, [contenteditable="true"]) {
+  cursor: text;
+}
+
+.cursor-ring[data-hover="true"] {
+  border-color: var(--color-signal);
+  background-color: rgb(46 230 166 / 0.08);
+}
+
 @utility bg-dots {
   background-image: radial-gradient(circle at 1px 1px, rgb(255 255 255 / 0.09) 1px, transparent 0);
   background-size: 24px 24px;
