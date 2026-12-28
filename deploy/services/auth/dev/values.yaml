@@ -1,7 +1,7 @@
 # auth in dev. image.tag is written by CI (dev) / promote.yml (prod): don't edit by hand.
 environment: dev
 image:
-  tag: sha-0c22884
+  tag: sha-2e4d611
 ingress:
   host: cloud-dev.mohedine.dev
 env:
