@@ -5,14 +5,17 @@ import { useState, type FormEvent } from "react";
 import { Button, Input } from "@/ui";
 import { PasswordInput } from "./password-input";
 import { checkEmail, checkPassword, checkUsername, passwordMax, passwordMin } from "./rules";
+import { Turnstile, captchaError, type Captcha } from "./turnstile";
 
 type Fields = { inviteCode: string; email: string; username: string; password: string };
-type Errors = Partial<Record<keyof Fields | "terms", string>>;
+type Errors = Partial<Record<keyof Fields | "terms" | "captcha", string>>;
 
-// validate checks the fields of POST /api/auth/register with the backend's rules, and that the Terms are
-// accepted.
-function validate(f: Fields, terms: boolean): Errors {
+// validate checks the fields of POST /api/auth/register with the backend's rules, that the Terms are
+// accepted, and that the human check is done when it is on.
+function validate(f: Fields, terms: boolean, captcha: Captcha): Errors {
   const e: Errors = {};
+  const human = captchaError(captcha);
+  if (human) e.captcha = human;
   if (!terms) e.terms = "Please accept the Terms to create an account.";
   if (f.inviteCode.trim() === "") e.inviteCode = "Paste the code from your invite email.";
   const email = checkEmail(f.email);
@@ -31,6 +34,7 @@ export function CodeForm({ initialCode }: { initialCode: string }) {
   const [errors, setErrors] = useState<Errors>({});
   const [done, setDone] = useState(false);
   const [terms, setTerms] = useState(false);
+  const [captcha, setCaptcha] = useState<Captcha>({ required: false, token: "" });
 
   const set = (k: keyof Fields) => (e: { target: { value: string } }) => {
     setF({ ...f, [k]: e.target.value });
@@ -39,7 +43,7 @@ export function CodeForm({ initialCode }: { initialCode: string }) {
 
   const submit = (e: FormEvent) => {
     e.preventDefault();
-    const found = validate(f, terms);
+    const found = validate(f, terms, captcha);
     setErrors(found);
     setDone(Object.keys(found).length === 0);
   };
@@ -119,6 +123,7 @@ export function CodeForm({ initialCode }: { initialCode: string }) {
           </p>
         )}
       </div>
+      <Turnstile action="register" onChange={setCaptcha} error={captcha.token ? undefined : errors.captcha} />
       <Button type="submit" size="lg" className="self-start">
         Create account
       </Button>

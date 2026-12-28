@@ -9,6 +9,9 @@ import { fileURLToPath } from "node:url";
 const inlineScript = /<script(?![^>]*\bsrc=)[^>]*>([\s\S]*?)<\/script>/g;
 const inlineStyle = /<style[^>]*>([\s\S]*?)<\/style>/g;
 
+// turnstile is Cloudflare's human check on the auth pages: its script and its iframe (README.md#captcha).
+export const turnstile = "https://challenges.cloudflare.com";
+
 // htmlFiles lists every .html file under dir.
 export function htmlFiles(dir) {
   return readdirSync(dir, { recursive: true })
@@ -31,12 +34,13 @@ export function hashes(pages, re) {
 export function policy(pages) {
   return [
     "default-src 'self'",
-    ["script-src 'self'", ...hashes(pages, inlineScript)].join(" "),
+    ["script-src 'self'", turnstile, ...hashes(pages, inlineScript)].join(" "),
     ["style-src 'self'", ...hashes(pages, inlineStyle)].join(" "),
     "style-src-attr 'unsafe-inline'",
     "img-src 'self' data:",
     "font-src 'self'",
     "connect-src 'self'",
+    `frame-src ${turnstile}`,
     "object-src 'none'",
     "base-uri 'none'",
     "form-action 'self'",

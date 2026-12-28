@@ -25,6 +25,8 @@ describe("csp", () => {
     expect(scriptSrc).not.toContain("unsafe-inline");
     expect(scriptSrc).not.toContain("unsafe-eval");
     expect(p).toContain("frame-ancestors 'none'");
+    expect(p).toContain("frame-src https://challenges.cloudflare.com");
+    expect(scriptSrc).toContain("https://challenges.cloudflare.com");
   });
 
   it("splits a long policy into nginx-sized parts that join back exactly", () => {

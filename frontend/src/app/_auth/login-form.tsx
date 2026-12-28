@@ -6,6 +6,7 @@ import { Button, Input } from "@/ui";
 import { PreviewNote } from "./auth-shell";
 import { PasswordInput } from "./password-input";
 import { checkCode, checkEmail } from "./rules";
+import { Turnstile, captchaError, type Captcha } from "./turnstile";
 
 // LoginForm is sign-in in two steps, like the auth API: email and password (POST /api/auth/login), then,
 // for accounts with 2FA, the authenticator or a recovery code (POST /api/auth/login/totp). In this preview
@@ -16,7 +17,10 @@ export function LoginForm() {
   const [password, setPassword] = useState("");
   const [code, setCode] = useState("");
   const [recovery, setRecovery] = useState(false);
-  const [error, setError] = useState<{ email?: string; password?: string; code?: string }>({});
+  const [error, setError] = useState<{ email?: string; password?: string; code?: string; captcha?: string }>(
+    {},
+  );
+  const [captcha, setCaptcha] = useState<Captcha>({ required: false, token: "" });
   const [done, setDone] = useState(false);
 
   const signIn = (e: FormEvent) => {
@@ -24,9 +28,10 @@ export function LoginForm() {
     const found = {
       email: checkEmail(email) ?? undefined,
       password: password ? undefined : "Enter your password.",
+      captcha: captchaError(captcha),
     };
     setError(found);
-    if (!found.email && !found.password) setStep("code");
+    if (!found.email && !found.password && !found.captcha) setStep("code");
   };
 
   const verify = (e: FormEvent) => {
@@ -114,6 +119,7 @@ export function LoginForm() {
         onChange={(e) => setPassword(e.target.value)}
         error={error.password}
       />
+      <Turnstile action="login" onChange={setCaptcha} error={captcha.token ? undefined : error.captcha} />
       <Button type="submit" size="lg" className="self-start">
         Sign in
       </Button>

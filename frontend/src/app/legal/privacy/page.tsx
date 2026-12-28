@@ -13,9 +13,10 @@ export default function PrivacyPage() {
       current="/legal/privacy"
       intro={
         <>
-          <strong>Short version:</strong> no ads, no analytics, no tracking, no fonts or scripts from other
-          sites. I only store what is needed to give you an account and run your apps, mostly on my own
-          servers in Germany. Cloudflare carries the traffic. One cookie keeps you signed in.
+          <strong>Short version:</strong> no ads, no analytics, no tracking. The only script from another site
+          is Cloudflare&apos;s human check on the sign-in and sign-up forms. I only store what is needed to
+          give you an account and run your apps, mostly on my own servers in Germany. Cloudflare carries the
+          traffic. One cookie keeps you signed in.
         </>
       }
     >
@@ -40,10 +41,10 @@ export default function PrivacyPage() {
         </li>
         <li>
           <strong>Cloudflare</strong> (Cloudflare, Inc., USA) sits in front of the site: DNS, TLS, protection
-          against attacks, and the encrypted tunnel to my servers. All requests pass through Cloudflare, which
-          therefore processes your IP address and request data. Cloudflare is certified under the EU-U.S. Data
-          Privacy Framework; I also rely on its Data Processing Addendum with the EU Standard Contractual
-          Clauses.
+          against attacks, the human check on forms (Turnstile), and the encrypted tunnel to my servers. All
+          requests pass through Cloudflare, which therefore processes your IP address and request data.
+          Cloudflare is certified under the EU-U.S. Data Privacy Framework; I also rely on its Data Processing
+          Addendum with the EU Standard Contractual Clauses.
         </li>
       </ul>
 
@@ -67,8 +68,8 @@ export default function PrivacyPage() {
         </li>
       </ul>
       <p>
-        The website uses no analytics, no ads, no social media plugins and no third-party fonts or scripts.
-        Fonts and code are served from MyCloud itself.
+        The website uses no analytics, no ads and no social media plugins. Fonts and code are served from
+        MyCloud itself; the one exception is the human check on forms (section 6).
       </p>
 
       <h2>4. Requesting an invite</h2>
@@ -132,7 +133,27 @@ export default function PrivacyPage() {
         also Art. 6 (1) (f) GDPR (security).
       </p>
 
-      <h2>6. Your apps</h2>
+      <h2>6. Human check on forms</h2>
+      <p>
+        Sign-in, account creation and the invite request use <strong>Cloudflare Turnstile</strong>{" "}
+        (Cloudflare, Inc., see section 2) to tell people from bots. When one of these pages loads, Turnstile
+        reads technical information from your browser and device, such as your IP address and browser details,
+        and may ask you to tick a box. The result is a short-lived token that MyCloud checks with Cloudflare
+        once, together with your IP address. Turnstile is not used for advertising, and I don&apos;t store the
+        token.
+      </p>
+      <ul>
+        <li>
+          Legal basis: Art. 6 (1) (f) GDPR. My legitimate interest is protecting accounts against password
+          guessing and automated sign-ups. Reading the browser information is strictly necessary for this
+          security function of the service you asked for (§ 25 (2) no. 2 TDDDG).
+        </li>
+        <li>
+          More: Cloudflare&apos;s <a href="https://www.cloudflare.com/privacypolicy/">privacy policy</a>.
+        </li>
+      </ul>
+
+      <h2>7. Your apps</h2>
       <ul>
         <li>
           <strong>What I store:</strong> your app specs and their versions, the status of each deploy, and a
@@ -150,7 +171,7 @@ export default function PrivacyPage() {
         </li>
       </ul>
 
-      <h2>7. Cookies</h2>
+      <h2>8. Cookies</h2>
       <p>
         MyCloud sets only cookies that are strictly necessary, so no consent banner is needed (§ 25 (2)
         TDDDG):
@@ -166,19 +187,19 @@ export default function PrivacyPage() {
         </li>
       </ul>
 
-      <h2>8. Alerts</h2>
+      <h2>9. Alerts</h2>
       <p>
         When something breaks, the monitoring sends me a message through a Telegram bot. These alerts name
         services and numbers (for example &quot;auth is down&quot;), not users or personal data.
       </p>
 
-      <h2>9. Who else sees data</h2>
+      <h2>10. Who else sees data</h2>
       <p>
         Only the providers named above, in the role described. I do not sell, rent or share data with anyone
         else, unless the law obliges me to.
       </p>
 
-      <h2>10. Your rights</h2>
+      <h2>11. Your rights</h2>
       <p>You have the right to:</p>
       <ul>
         <li>access the data I hold about you (Art. 15 GDPR);</li>
@@ -196,23 +217,23 @@ export default function PrivacyPage() {
       </ul>
       <p>Write to the email address above. I answer within one month.</p>
 
-      <h2>11. Do you have to give data?</h2>
+      <h2>12. Do you have to give data?</h2>
       <p>
         No law obliges you to. Without an email address and password, however, I cannot create an account for
         you. There is no automated decision-making or profiling.
       </p>
 
-      <h2>12. Security</h2>
+      <h2>13. Security</h2>
       <p>
         Traffic is encrypted (TLS). My servers have no open ports to the internet; Cloudflare reaches them
         through an encrypted tunnel. Each app runs isolated in its own space, with network walls around it.
         Passwords are hashed, secrets are kept in a vault, and access to the platform is logged.
       </p>
 
-      <h2>13. Changes</h2>
+      <h2>14. Changes</h2>
       <p>
-        When MyCloud changes (for example when sending invite requests or bot protection on sign-in is
-        switched on), this page changes first. The date at the top shows the current version.
+        When MyCloud changes (for example when sending invite requests is switched on), this page changes
+        first. The date at the top shows the current version.
       </p>
     </LegalPage>
   );

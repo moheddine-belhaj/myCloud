@@ -99,3 +99,14 @@ Nothing is sent yet; each form says so. Connecting them to auth (and an inbox fo
 | "Legal" column in the footer; nav and footer anchors work from every page (`/#how`) | `frontend/src/app/_home/content.ts`, `footer.tsx` |
 | Account creation needs the Terms and DPA accepted; the invite request links the Privacy Policy | `frontend/src/app/_auth/` |
 | CSP written in parts, so nginx accepts it however many pages there are | `frontend/scripts/csp.mjs` |
+
+### PR 2: captcha (Cloudflare Turnstile)
+
+| What | Where |
+|---|---|
+| `internal/captcha`: checks Turnstile tokens with Cloudflare's siteverify API (standard library only) | `backend/internal/captcha/` |
+| auth: `GET /api/auth/captcha` (site key for the browser), `X-Captcha-Token` required on login and register; 400 `captcha_required` / `captcha_failed`, 503 `captcha_unavailable` | `backend/internal/auth/http.go`, `backend/cmd/auth/main.go` |
+| Keys from Vault `secret/mycloud/<env>/turnstile` (`secret`, `site-key`); both empty = off | `deploy/services/auth/values.yaml` |
+| Widget on sign-in, create account and invite request; CSP allows `challenges.cloudflare.com` | `frontend/src/app/_auth/turnstile.tsx`, `frontend/scripts/csp.mjs` |
+| Privacy Policy section "Human check on forms"; "Runs on self-hosted Kubernetes" | `frontend/src/app/legal/privacy/`, `frontend/src/app/_home/content.ts` |
+| Postman login requests send `X-Captcha-Token: {{captchaToken}}` (dummy token for dev's test keys) | `Troubleshooting/postman/` |

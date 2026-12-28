@@ -5,6 +5,7 @@ import { useState, type FormEvent } from "react";
 import { Badge, Button, Input, Textarea, cn } from "@/ui";
 import { appUrl, checkEmail, checkProject, checkRepo, checkUsername } from "./rules";
 import { stacks, suggestStack, type StackId } from "./stacks";
+import { Turnstile, captchaError, type Captcha } from "./turnstile";
 
 type Fields = {
   fullName: string;
@@ -14,13 +15,15 @@ type Fields = {
   description: string;
   repo: string;
 };
-type Errors = Partial<Record<keyof Fields | "stack", string>>;
+type Errors = Partial<Record<keyof Fields | "stack" | "captcha", string>>;
 
 const empty: Fields = { fullName: "", email: "", username: "", project: "", description: "", repo: "" };
 
-// validate returns one message per wrong field, the same rules the backend applies.
-function validate(f: Fields, stack: StackId | null): Errors {
+// validate returns one message per wrong field, the same rules the backend applies, plus the human check.
+function validate(f: Fields, stack: StackId | null, captcha: Captcha): Errors {
   const e: Errors = {};
+  const human = captchaError(captcha);
+  if (human) e.captcha = human;
   if (f.fullName.trim().length < 2) e.fullName = "Enter your full name.";
   const email = checkEmail(f.email);
   if (email) e.email = email;
@@ -42,6 +45,7 @@ export function RequestForm() {
   const [stack, setStack] = useState<StackId | null>(null);
   const [errors, setErrors] = useState<Errors>({});
   const [done, setDone] = useState(false);
+  const [captcha, setCaptcha] = useState<Captcha>({ required: false, token: "" });
 
   const set = (k: keyof Fields) => (e: { target: { value: string } }) => {
     setF({ ...f, [k]: e.target.value });
@@ -53,7 +57,7 @@ export function RequestForm() {
 
   const submit = (e: FormEvent) => {
     e.preventDefault();
-    const found = validate(f, stack);
+    const found = validate(f, stack, captcha);
     setErrors(found);
     if (Object.keys(found).length === 0) setDone(true);
   };
@@ -176,6 +180,11 @@ export function RequestForm() {
         value={f.repo}
         onChange={set("repo")}
         error={errors.repo}
+      />
+      <Turnstile
+        action="invite-request"
+        onChange={setCaptcha}
+        error={captcha.token ? undefined : errors.captcha}
       />
       <div className="flex flex-col gap-3">
         <Button type="submit" size="lg" className="self-start">

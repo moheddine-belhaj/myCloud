@@ -20,15 +20,15 @@ Node 24. `npm run format` fixes formatting.
 
 ## Structure
 
-| Path                  | What                                                                                                                                                                                                                                                                                                                        |
-| --------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `src/app/`            | Pages (App Router). `layout.tsx` (fonts, black theme), `page.tsx` (home, built from `_home/`), `login/` and `register/` (the auth pages, UI only for now, built from `_auth/`), `design/` (every token and component on one page: `/design`), `not-found.tsx` (served as `404.html`), `icon.svg`                            |
-| `src/app/_home/`      | The home page: `cube-hero` (the pinned 3D cube, `cube.css`, `cube-geometry.ts`), `stack-strip`, `stack-diagram` (the isometric layers), `deploy-demo` (the Describe/Deploy/Run window), `line-icons`, `sections` (how it works, platform, features, spec, call to action), `nav`, `footer`; texts and links in `content.ts` |
-| `src/ui/`             | The design system: `Button`, `Input`, `Card`, `Badge`, `StatusPill`, `Container`, `Cursor`, `SectionHeading`, `Textarea`, `AnimationSlot`, `ComingSoon`, `GridBackground`, `Logo`, `cn`; tests in `ui.test.tsx`                                                                                                             |
-| `src/app/globals.css` | Tailwind and the design tokens (`@theme`)                                                                                                                                                                                                                                                                                   |
-| `scripts/csp.mjs`     | Builds the Content-Security-Policy after `next build` (see below); tests in `csp.test.mjs`                                                                                                                                                                                                                                  |
-| `nginx/`              | `default.conf` (the server) and `security-headers.conf`                                                                                                                                                                                                                                                                     |
-| `Dockerfile`          | Two stages: Node builds, nginx serves                                                                                                                                                                                                                                                                                       |
+| Path                  | What                                                                                                                                                                                                                                                                                                                                                                  |
+| --------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `src/app/`            | Pages (App Router). `layout.tsx` (fonts, black theme), `page.tsx` (home, built from `_home/`), `login/` and `register/` (the auth pages, UI only for now, built from `_auth/`, with the Turnstile captcha), `legal/` (imprint, terms, privacy, DPA), `design/` (every token and component on one page: `/design`), `not-found.tsx` (served as `404.html`), `icon.svg` |
+| `src/app/_home/`      | The home page: `cube-hero` (the pinned 3D cube, `cube.css`, `cube-geometry.ts`), `stack-strip`, `stack-diagram` (the isometric layers), `deploy-demo` (the Describe/Deploy/Run window), `line-icons`, `sections` (how it works, platform, features, spec, call to action), `nav`, `footer`; texts and links in `content.ts`                                           |
+| `src/ui/`             | The design system: `Button`, `Input`, `Card`, `Badge`, `StatusPill`, `Container`, `Cursor`, `SectionHeading`, `Textarea`, `AnimationSlot`, `ComingSoon`, `GridBackground`, `Logo`, `cn`; tests in `ui.test.tsx`                                                                                                                                                       |
+| `src/app/globals.css` | Tailwind and the design tokens (`@theme`)                                                                                                                                                                                                                                                                                                                             |
+| `scripts/csp.mjs`     | Builds the Content-Security-Policy after `next build` (see below); tests in `csp.test.mjs`                                                                                                                                                                                                                                                                            |
+| `nginx/`              | `default.conf` (the server) and `security-headers.conf`                                                                                                                                                                                                                                                                                                               |
+| `Dockerfile`          | Two stages: Node builds, nginx serves                                                                                                                                                                                                                                                                                                                                 |
 
 ## Design system
 
@@ -107,6 +107,25 @@ passwords 12–128 characters; recovery codes 16 characters `a–z`, `2–7`. Te
 
 A field's error clears as soon as you edit it. Passwords have a show/hide button instead of a "repeat"
 field. Wiring the forms to the API (and the request inbox) comes later.
+
+### Captcha
+
+The three forms (sign-in, create account, request an invite) show Cloudflare Turnstile when auth has it on.
+`_auth/turnstile.tsx`, no npm package: it loads Cloudflare's script itself.
+
+1. `GET /api/auth/captcha` once per page load. `{"siteKey":""}`, a 404 or an error means off: no widget (a local
+   preview has no auth, so it shows none). The server still decides: with the captcha on, a request without a
+   token gets `400 captcha_required`.
+2. With a site key: load `https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit` once, render the
+   widget (`theme: dark`, `size: flexible`, `action` = `login`, `register` or `invite-request`).
+3. The form gets `{required, token}` through `onChange`. Submitting while `required` and no token shows "Complete
+   the human check first." An expired token (after 300 s) empties the token again.
+4. If the script can't load (a blocker, no network), the widget says so and the form stays blocked.
+
+Tokens work once: after a failed submit, give `<Turnstile>` a new `key` to get a fresh one (step 3 of M8 does
+this when the forms call the API). The token goes in the header `X-Captcha-Token`, see
+[backend/internal/auth/README.md#captcha](../backend/internal/auth/README.md#captcha). The CSP allows
+`https://challenges.cloudflare.com` in `script-src` and `frame-src` (`scripts/csp.mjs`).
 
 ## Legal pages
 

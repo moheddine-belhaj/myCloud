@@ -59,7 +59,7 @@ export const stackLayers: ReadonlyArray<{ label: string; title: string; text: st
   },
   {
     label: "Cluster",
-    title: "Runs on a cluster you own",
+    title: "Runs on self-hosted Kubernetes",
     text: "Two k3s nodes, synced by Argo CD from Git, with secrets in Vault and metrics in Prometheus.",
     parts: ["k3s", "Argo CD", "Vault", "Prometheus"],
   },
