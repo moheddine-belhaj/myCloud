@@ -454,6 +454,14 @@ func (s *Service) RunSessionCleanup(ctx context.Context, every time.Duration) {
 		case n > 0:
 			slog.InfoContext(ctx, "expired 2fa challenges deleted", "count", n)
 		}
+		// Invite requests past their retention (M8, Privacy Policy section 4).
+		n, err = s.DeleteOldInviteRequests(ctx)
+		switch {
+		case err != nil && ctx.Err() == nil:
+			slog.ErrorContext(ctx, "invite request cleanup failed", "err", err)
+		case n > 0:
+			slog.InfoContext(ctx, "old invite requests deleted", "count", n)
+		}
 		select {
 		case <-ctx.Done():
 			return

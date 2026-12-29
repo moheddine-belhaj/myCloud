@@ -7,6 +7,7 @@ The auth service: handlers, business logic and its database layer. Includes TOTP
 - `ratelimit.go` – `Limiter`: failed-login counters in Redis (M4), see [Rate limiting](#rate-limiting).
 - `recorder.go` – `Recorder`: the hook `cmd/auth` uses to count lockouts and Redis errors as metrics (M5), see [Metrics](#metrics).
 - Captcha (M8): `GET /api/auth/captcha`, and the `X-Captcha-Token` check on login and register, see [Captcha](#captcha).
+- `invite_requests.go`, `http_invite_requests.go` – invite requests (M8 step 4): the public form and the admin queue, see [Invite requests](#invite-requests).
 - `clientip.go` – `ClientIP`: the caller's address from `CF-Connecting-IP` (IPv6 grouped by /64).
 - `service.go` – business logic: register, login, logout, invites, `CreateAdmin`, `SetUsername` (CLI, fills in a missing username, never changes one) and `NormalizeUsername` (lowercase + `deployspec.CheckUser`, so every username is a valid tenant owner), and the hourly cleanup of expired sessions and expired 2FA challenges. `Login` returns `*MFARequiredError` (not a failure) when 2FA is on.
 - `session.go` – session cookie handling and the middlewares `RequireSession`, `RequireAdmin` and `Protect` (rejects cross-site POSTs).
@@ -24,7 +25,7 @@ The auth service: handlers, business logic and its database layer. Includes TOTP
 Flow: change a migration or query → run `sqlc generate` (see `backend/sqlc.yaml`) → use the typed functions in `store/`. CI runs `sqlc diff` and fails if the generated code is stale.
 
 Tables: `mfa_challenges` (half-finished logins, SHA-256 of the cookie token, attempt counter), `user_totp` (encrypted secret, `enabled_at`, `last_step` so each code works once), `recovery_codes` (SHA-256 only),
-`users` (argon2id hash, lowercase email, role), `invites` (single-use, only the SHA-256 of the code is stored), `sessions` (only the SHA-256 of the cookie token is stored, so a database leak does not leak logins).
+`invite_requests` (asks for an account, see [Invite requests](#invite-requests)), `users` (argon2id hash, lowercase email, role), `invites` (single-use, only the SHA-256 of the code is stored), `sessions` (only the SHA-256 of the cookie token is stored, so a database leak does not leak logins).
 
 ## Captcha
 
@@ -60,6 +61,38 @@ Keys per environment:
 
 Tests: `internal/captcha/captcha_test.go` (fake siteverify), `captcha_test.go` here (each failure answer, no
 database needed), `cmd/auth` `TestNewCaptcha`.
+
+## Invite requests
+
+Someone without a code fills in the form on `/register`; the admin reads it and, if it fits, sends an invite.
+
+| Route | Who | What |
+|---|---|---|
+| `POST /api/auth/invite-requests` | anyone, captcha action `invite-request` | Stores the request. `201 {"status":"pending"}`. |
+| `GET /api/auth/invite-requests` | admin with 2FA | Open requests, oldest first. |
+| `POST /api/auth/invite-requests/{id}/accept` | admin with 2FA | Creates an invite and marks the request accepted, in one transaction. Body `{}` or `{"expiresInHours": 1–720}` (default 7 days). Answers the code once: `{code, expiresAt, fullName, email, username}`. |
+| `POST /api/auth/invite-requests/{id}/decline` | admin with 2FA | `204`. |
+
+Body of the public POST: `fullName` (2–100), `email`, `username` and `project` (same rules as usernames:
+3–20 lowercase letters or digits, starting with a letter, not reserved), `description` (10–1000), `stack`
+(`node`, `node-pg`, `next`, `other`), `repo` (optional, `https://github.com/<owner>/<repo>`).
+
+Errors: `400 invalid_full_name | invalid_email | invalid_username | invalid_project | invalid_description |
+invalid_stack | invalid_repo`, `409 username_taken` (an account has it), `409 request_pending` (this email
+already has an open request), `404 request_not_found` (unknown id, or already decided).
+
+Why it is built this way:
+
+- **One open request per email**: a partial unique index (`WHERE status = 'pending'`), so a double click or
+  a script can't fill the queue with copies. After a decision the person can ask again.
+- **No email sending**: the platform has no mail server. Accept shows the invite link once; the admin sends
+  it from his own mailbox (the page opens a prepared email).
+- **Notification without personal data**: each request counts `mycloud_auth_invite_requests_total`; the
+  alert `MyCloudInviteRequested` (severity `notice`) sends "📩 NEW" to Telegram. Name and email stay in the
+  database, never in Telegram.
+- **Retention**: the hourly cleanup deletes accepted requests once their invite is used, and every request
+  decided (or left open) more than 180 days ago. This matches the Privacy Policy, section 4.
+- **Admin needs 2FA**: the admin routes use `RequireAdmin`; without 2FA they answer `403 totp_required`.
 
 ## Rate limiting
 

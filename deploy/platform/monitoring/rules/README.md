@@ -15,6 +15,7 @@ MyCloud alert rules for Prometheus (M5 PR 4). They add to the kube-prometheus-st
 | `MyCloudSlowRequests` | p95 latency of a service above 2 s (probes and `/events` streams excluded) | 15 m | warning |
 | `MyCloudLoginLockoutSpike` | more than 10 lockouts in 15 minutes in one environment (password guessing) | – | warning |
 | `MyCloudRateLimiterDegraded` | the failed-login limiter can't reach Redis (fails open) | 5 m | warning |
+| `MyCloudInviteRequested` | someone sent an invite request (M8 step 4); ends by itself after 30 minutes | – | notice |
 | `MyCloudDBPoolSaturated` | a service uses more than 90 % of its DB connections | 10 m | warning |
 | `MyCloudDeployFailures` | 3 or more deployments reach `failed` within 30 minutes in one environment (M7 PR 5b) | – | warning |
 | `MyCloudDeployerUnreachable` | 3 or more deploy-api calls to the deployer end `Unavailable`/`DeadlineExceeded` within 10 minutes | – | critical |
@@ -24,7 +25,8 @@ MyCloud alert rules for Prometheus (M5 PR 4). They add to the kube-prometheus-st
 | `MyCloudNodeMemoryHigh` | a node more than 90 % memory used (no swap: OOM kills come next) | 10 m | warning |
 
 `for` = how long the condition must hold before Telegram hears about it; short spikes stay quiet.
-`critical` means users see it now, `warning` means look at it today. Each message says where to look next
+`critical` means users see it now, `warning` means look at it today, `notice` is news, not a problem: it goes to
+the `telegram-notice` receiver as "📩 NEW" and sends no "resolved" message. Each message says where to look next
 (a Loki query or a `k` command).
 
 ## Test locally

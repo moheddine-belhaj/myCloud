@@ -90,6 +90,28 @@ tests:
               summary: "Failed-login limiter in mycloud-dev can't reach Redis"
               description: "auth allows logins without counting them (fail open). Check the Redis pod: k -n mycloud-dev get pods -l app.kubernetes.io/name=redis."
 
+  - name: a new invite request is announced, then the alert ends by itself
+    interval: 1m
+    input_series:
+      - series: 'mycloud_auth_invite_requests_total{namespace="mycloud-prod", service="auth", pod="auth-7d9f"}'
+        values: '0 0 0 1x50'
+    alert_rule_test:
+      - eval_time: 2m
+        alertname: MyCloudInviteRequested
+        exp_alerts: []
+      - eval_time: 5m
+        alertname: MyCloudInviteRequested
+        exp_alerts:
+          - exp_labels:
+              severity: notice
+              namespace: mycloud-prod
+            exp_annotations:
+              summary: "New invite request in mycloud-prod"
+              description: "Someone asked for an account. Review it on /apps, signed in as admin. This message holds no personal data on purpose."
+      - eval_time: 40m
+        alertname: MyCloudInviteRequested
+        exp_alerts: []
+
   - name: tunnel down when cloudflared reports nothing
     interval: 1m
     input_series:

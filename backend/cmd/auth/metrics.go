@@ -5,10 +5,11 @@ import (
 	"github.com/prometheus/client_golang/prometheus"
 )
 
-// authMetrics turns auth's rate-limit events into Prometheus counters (M5).
+// authMetrics turns auth's rate-limit events (M5) and new invite requests (M8) into Prometheus counters.
 type authMetrics struct {
-	locked *prometheus.CounterVec
-	errs   *prometheus.CounterVec
+	locked   *prometheus.CounterVec
+	errs     *prometheus.CounterVec
+	requests prometheus.Counter
 }
 
 var _ auth.Recorder = (*authMetrics)(nil)
@@ -24,6 +25,10 @@ func newAuthMetrics(reg prometheus.Registerer) *authMetrics {
 			Name: "mycloud_auth_ratelimit_errors_total",
 			Help: "Redis errors in the failed-login limiter (the request was allowed), by operation.",
 		}, []string{"op"}),
+		requests: prometheus.NewCounter(prometheus.CounterOpts{
+			Name: "mycloud_auth_invite_requests_total",
+			Help: "Invite requests stored from /register; the MyCloudInviteRequested alert tells the admin.",
+		}),
 	}
 	for _, rule := range []string{"account_ip", "ip", "account"} {
 		m.locked.WithLabelValues(rule)
@@ -31,7 +36,7 @@ func newAuthMetrics(reg prometheus.Registerer) *authMetrics {
 	for _, op := range []string{"check", "count", "reset"} {
 		m.errs.WithLabelValues(op)
 	}
-	reg.MustRegister(m.locked, m.errs)
+	reg.MustRegister(m.locked, m.errs, m.requests)
 	return m
 }
 
@@ -43,4 +48,9 @@ func (m *authMetrics) LoginLocked(rule string) {
 // RateLimitError counts one Redis error.
 func (m *authMetrics) RateLimitError(op string) {
 	m.errs.WithLabelValues(op).Inc()
+}
+
+// InviteRequested counts one stored invite request.
+func (m *authMetrics) InviteRequested() {
+	m.requests.Inc()
 }
