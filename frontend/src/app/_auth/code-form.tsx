@@ -1,14 +1,33 @@
 "use client";
 
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { useState, type FormEvent } from "react";
 import { Button, Input } from "@/ui";
+import { ApiError } from "@/lib/api";
+import { register } from "@/lib/auth";
 import { PasswordInput } from "./password-input";
 import { checkEmail, checkPassword, checkUsername, passwordMax, passwordMin } from "./rules";
 import { Turnstile, captchaError, type Captcha } from "./turnstile";
 
 type Fields = { inviteCode: string; email: string; username: string; password: string };
-type Errors = Partial<Record<keyof Fields | "terms" | "captcha", string>>;
+type Errors = Partial<Record<keyof Fields | "terms" | "captcha" | "form", string>>;
+
+const fieldOf: Record<string, keyof Fields> = {
+  invalid_invite: "inviteCode",
+  invalid_email: "email",
+  email_taken: "email",
+  invalid_username: "username",
+  username_taken: "username",
+  invalid_password: "password",
+};
+
+// serverErrors puts auth's answer next to the field it is about, or above the button.
+function serverErrors(e: unknown): Errors {
+  if (!(e instanceof ApiError)) return { form: "Something went wrong. Try again." };
+  const field = fieldOf[e.code];
+  return field ? { [field]: e.message } : { form: e.message };
+}
 
 // validate checks the fields of POST /api/auth/register with the backend's rules, that the Terms are
 // accepted, and that the human check is done when it is on.
@@ -27,25 +46,37 @@ function validate(f: Fields, terms: boolean, captcha: Captcha): Errors {
   return e;
 }
 
-// CodeForm creates an account with an invite code: the fields of POST /api/auth/register. The code can
-// come in the link (?code=…). It only checks the fields for now.
+// CodeForm creates an account with an invite code (POST /api/auth/register), then sends the person to
+// sign in. The code can come in the link (?code=…). Flow: frontend/README.md#sign-in.
 export function CodeForm({ initialCode }: { initialCode: string }) {
   const [f, setF] = useState<Fields>({ inviteCode: initialCode, email: "", username: "", password: "" });
   const [errors, setErrors] = useState<Errors>({});
-  const [done, setDone] = useState(false);
   const [terms, setTerms] = useState(false);
   const [captcha, setCaptcha] = useState<Captcha>({ required: false, token: "" });
+  const [captchaKey, setCaptchaKey] = useState(0);
+  const [busy, setBusy] = useState(false);
+  const router = useRouter();
 
   const set = (k: keyof Fields) => (e: { target: { value: string } }) => {
     setF({ ...f, [k]: e.target.value });
     if (errors[k]) setErrors({ ...errors, [k]: undefined });
   };
 
-  const submit = (e: FormEvent) => {
+  const submit = async (e: FormEvent) => {
     e.preventDefault();
     const found = validate(f, terms, captcha);
     setErrors(found);
-    setDone(Object.keys(found).length === 0);
+    if (Object.keys(found).length > 0) return;
+    setBusy(true);
+    try {
+      await register(f, captcha.token);
+      router.push("/login?created=1");
+    } catch (err) {
+      setErrors(serverErrors(err));
+      setCaptcha((c) => ({ required: c.required, token: "" }));
+      setCaptchaKey((k) => k + 1);
+      setBusy(false);
+    }
   };
 
   return (
@@ -123,15 +154,20 @@ export function CodeForm({ initialCode }: { initialCode: string }) {
           </p>
         )}
       </div>
-      <Turnstile action="register" onChange={setCaptcha} error={captcha.token ? undefined : errors.captcha} />
-      <Button type="submit" size="lg" className="self-start">
-        Create account
-      </Button>
-      {done && (
-        <p role="status" className="text-sm text-muted">
-          Looks good. Creating the account isn&apos;t connected yet.
+      <Turnstile
+        key={captchaKey}
+        action="register"
+        onChange={setCaptcha}
+        error={captcha.token ? undefined : errors.captcha}
+      />
+      {errors.form && (
+        <p role="alert" className="text-sm text-failed">
+          {errors.form}
         </p>
       )}
+      <Button type="submit" size="lg" className="self-start" disabled={busy}>
+        {busy ? "Creating…" : "Create account"}
+      </Button>
     </form>
   );
 }

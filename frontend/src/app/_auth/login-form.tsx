@@ -1,50 +1,123 @@
 "use client";
 
 import Link from "next/link";
-import { useState, type FormEvent } from "react";
+import { useEffect, useState, type FormEvent } from "react";
 import { Button, Input } from "@/ui";
-import { PreviewNote } from "./auth-shell";
+import { ApiError, waitText } from "@/lib/api";
+import { login, loginCode, safeNext } from "@/lib/auth";
+import { refreshSession, useSession } from "@/lib/session";
 import { PasswordInput } from "./password-input";
 import { checkCode, checkEmail } from "./rules";
 import { Turnstile, captchaError, type Captcha } from "./turnstile";
 
+type Errors = { email?: string; password?: string; code?: string; captcha?: string; form?: string };
+
+// messageFor turns an API error from sign-in into the text shown on the form.
+function messageFor(e: unknown): string {
+  if (!(e instanceof ApiError)) return "Something went wrong. Try again.";
+  if (e.code === "too_many_attempts")
+    return `Too many tries. Wait ${waitText(e.retryAfter)}, then try again.`;
+  return e.message;
+}
+
+// goNext leaves the sign-in page for ?next= (only paths on this site) or /apps.
+function goNext() {
+  window.location.assign(safeNext(new URLSearchParams(window.location.search).get("next")));
+}
+
 // LoginForm is sign-in in two steps, like the auth API: email and password (POST /api/auth/login), then,
-// for accounts with 2FA, the authenticator or a recovery code (POST /api/auth/login/totp). In this preview
-// the second step always shows, so it can be seen; nothing is sent.
+// for accounts with 2FA, the authenticator or a recovery code (POST /api/auth/login/totp). Once the session
+// says "signed in" (also when someone opens the page signed in), one effect moves on to ?next=. Flow and messages: frontend/README.md#sign-in.
 export function LoginForm() {
+  const session = useSession();
   const [step, setStep] = useState<"password" | "code">("password");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [code, setCode] = useState("");
   const [recovery, setRecovery] = useState(false);
-  const [error, setError] = useState<{ email?: string; password?: string; code?: string; captcha?: string }>(
-    {},
-  );
+  const [error, setError] = useState<Errors>({});
   const [captcha, setCaptcha] = useState<Captcha>({ required: false, token: "" });
-  const [done, setDone] = useState(false);
+  const [captchaKey, setCaptchaKey] = useState(0);
+  const [busy, setBusy] = useState(false);
+  const [created, setCreated] = useState(false);
 
-  const signIn = (e: FormEvent) => {
+  useEffect(() => {
+    if (session.status === "in") goNext();
+  }, [session.status]);
+
+  useEffect(() => {
+    const id = window.setTimeout(
+      () => setCreated(new URLSearchParams(window.location.search).has("created")),
+      0,
+    );
+    return () => window.clearTimeout(id);
+  }, []);
+
+  const newCaptcha = () => {
+    setCaptcha((c) => ({ required: c.required, token: "" }));
+    setCaptchaKey((k) => k + 1);
+  };
+
+  const signIn = async (e: FormEvent) => {
     e.preventDefault();
-    const found = {
+    const found: Errors = {
       email: checkEmail(email) ?? undefined,
       password: password ? undefined : "Enter your password.",
       captcha: captchaError(captcha),
     };
     setError(found);
-    if (!found.email && !found.password && !found.captcha) setStep("code");
+    if (found.email || found.password || found.captcha) return;
+    setBusy(true);
+    try {
+      const { mfaRequired } = await login(email, password, captcha.token);
+      if (mfaRequired) {
+        setPassword("");
+        setStep("code");
+      } else {
+        await refreshSession();
+      }
+    } catch (err) {
+      setError({ form: messageFor(err) });
+      newCaptcha();
+    } finally {
+      setBusy(false);
+    }
   };
 
-  const verify = (e: FormEvent) => {
+  const verify = async (e: FormEvent) => {
     e.preventDefault();
     const found = checkCode(code, recovery) ?? undefined;
     setError({ code: found });
-    setDone(!found);
+    if (found) return;
+    setBusy(true);
+    try {
+      await loginCode(code);
+      await refreshSession();
+    } catch (err) {
+      if (err instanceof ApiError && err.code === "mfa_expired") {
+        setStep("password");
+        setCode("");
+        setError({ form: "That took too long. Sign in with your password again." });
+        newCaptcha();
+      } else {
+        setError({ code: messageFor(err) });
+      }
+    } finally {
+      setBusy(false);
+    }
   };
+
+  if (session.status === "in") {
+    return (
+      <p role="status" className="text-muted">
+        You&apos;re signed in. Taking you to your apps…
+      </p>
+    );
+  }
 
   if (step === "code") {
     return (
       <form noValidate onSubmit={verify} className="flex flex-col gap-5">
-        <PreviewNote />
         <div className="flex flex-col gap-2">
           <h2 className="text-xl font-semibold">Two-step check</h2>
           <p className="text-sm leading-relaxed text-muted">
@@ -67,8 +140,8 @@ export function LoginForm() {
           error={error.code}
         />
         <div className="flex flex-wrap items-center gap-4">
-          <Button type="submit" size="lg">
-            Verify
+          <Button type="submit" size="lg" disabled={busy}>
+            {busy ? "Checking…" : "Verify"}
           </Button>
           <button
             type="button"
@@ -87,23 +160,24 @@ export function LoginForm() {
           className="self-start text-sm text-muted hover:text-fg"
           onClick={() => {
             setStep("password");
-            setDone(false);
+            setCode("");
+            setError({});
+            newCaptcha();
           }}
         >
           Back
         </button>
-        {done && (
-          <p role="status" className="text-sm text-muted">
-            Looks good. Signing in isn&apos;t connected yet.
-          </p>
-        )}
       </form>
     );
   }
 
   return (
     <form noValidate onSubmit={signIn} className="flex flex-col gap-5">
-      <PreviewNote />
+      {created && (
+        <p role="status" className="rounded-lg border border-signal/30 bg-signal/5 px-3 py-2 text-sm text-fg">
+          Your account is ready. Sign in with your email and password.
+        </p>
+      )}
       <Input
         label="Email"
         type="email"
@@ -119,9 +193,19 @@ export function LoginForm() {
         onChange={(e) => setPassword(e.target.value)}
         error={error.password}
       />
-      <Turnstile action="login" onChange={setCaptcha} error={captcha.token ? undefined : error.captcha} />
-      <Button type="submit" size="lg" className="self-start">
-        Sign in
+      <Turnstile
+        key={captchaKey}
+        action="login"
+        onChange={setCaptcha}
+        error={captcha.token ? undefined : error.captcha}
+      />
+      {error.form && (
+        <p role="alert" className="text-sm text-failed">
+          {error.form}
+        </p>
+      )}
+      <Button type="submit" size="lg" className="self-start" disabled={busy}>
+        {busy ? "Signing in…" : "Sign in"}
       </Button>
       <p className="text-sm text-muted">
         No account?{" "}

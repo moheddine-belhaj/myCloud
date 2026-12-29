@@ -110,3 +110,17 @@ Nothing is sent yet; each form says so. Connecting them to auth (and an inbox fo
 | Widget on sign-in, create account and invite request; CSP allows `challenges.cloudflare.com` | `frontend/src/app/_auth/turnstile.tsx`, `frontend/scripts/csp.mjs` |
 | Privacy Policy section "Human check on forms"; "Runs on self-hosted Kubernetes" | `frontend/src/app/legal/privacy/`, `frontend/src/app/_home/content.ts` |
 | Postman login requests send `X-Captcha-Token: {{captchaToken}}` (dummy token for dev's test keys) | `Troubleshooting/postman/` |
+
+### Step 3: sign-in connected to auth
+
+| What | Where |
+|---|---|
+| API client: same-origin fetch with the session cookie, `X-Captcha-Token`, errors as `ApiError` (auth's JSON, Traefik's 429, 502–504, network) | `frontend/src/lib/api.ts` |
+| One function per auth endpoint, `safeNext` against open redirects, `useSession` shared by the page | `frontend/src/lib/auth.ts`, `session.ts` |
+| `/login`: password, then 2FA code or recovery code; lockout and expiry messages; new captcha after each failure; on to `?next=` or `/apps` | `frontend/src/app/_auth/login-form.tsx` |
+| `/register` "I have a code": creates the account, then `/login?created=1` | `frontend/src/app/_auth/code-form.tsx` |
+| `/apps`: first page behind sign-in (`RequireSession`), account details | `frontend/src/app/apps/`, `frontend/src/app/_app/` |
+| Nav: "Sign out / Your apps" when signed in | `frontend/src/app/_home/nav.tsx` |
+
+Tested in the browser against a stand-in auth (wrong password, lockout, 2FA, expired step, `next`, open
+redirect, register errors, sign out). The invite request stays a form only until step 4.

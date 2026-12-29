@@ -44,7 +44,28 @@ Only the image changes. On `https://cloud-dev.mohedine.dev/`: the buttons are Eg
 "The stack" lights You, MyCloud, Cluster in turn; the demo window switches tabs by itself until you click one;
 DevTools → Console shows no `Refused to …`.
 
-## 3. Problems
+## 3. M8 step 3: sign-in after the merge
+
+On `https://cloud-dev.mohedine.dev` (Cloudflare Access first):
+
+1. `/apps` sends you to `/login?next=%2Fapps`.
+2. A wrong password shows "Wrong email or password." and a new human check.
+3. The right password (and the 2FA code if it is on) lands on `/apps` with "Hello, <username>." The nav shows
+   "Sign out" and "Your apps".
+4. `/login` while signed in goes straight to `/apps`.
+5. "Sign out" goes home and the nav shows "Sign in" again; `/apps` asks to sign in again.
+6. DevTools → Application → Cookies: `__Host-session` is `HttpOnly`, `Secure`; nothing in Local Storage.
+
+| Problem | Cause | Fix |
+|---|---|---|
+| `/apps` says "MyCloud can't be reached right now" | `GET /api/auth/me` failed (auth down, 5xx) | `k -n mycloud-dev get pods -l app.kubernetes.io/name=auth`, auth logs; "Try again" on the page |
+| Sign-in always says "Complete the human check, then try again." | auth has the captcha on, the page shows no widget: `/api/auth/captcha` answered `""` or failed, or the script is blocked | `curl` `/api/auth/captcha` (see `auth_service.md` → M8 captcha); allow `challenges.cloudflare.com` in blockers |
+| "That took too long. Sign in with your password again." | The 2FA step has 5 minutes (`__Host-mfa`) | Sign in again |
+| "Too many requests. Wait a moment" | Traefik's per-IP limit on `/api/*` | Wait; it is not the account lockout |
+| Signed in, but the nav still says "Sign in" on another tab | Each page asks `/api/auth/me` once when it loads | Reload that tab |
+| After sign-in you land on `/apps` although the link had `?next=…` | `next` was not a path on this site, or pointed at `/login`/`/register` | Expected: `safeNext` blocks open redirects |
+
+## 4. Problems
 
 | Symptom | Cause | Fix |
 |---|---|---|
