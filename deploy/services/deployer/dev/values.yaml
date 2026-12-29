@@ -1,7 +1,7 @@
 # deployer in dev. image.tag is written by CI (dev): don't edit by hand.
 environment: dev
 image:
-  tag: sha-2e4d611
+  tag: sha-72b4573
 grpc:
   reflection: true # grpcurl can list the API in dev
 env:
