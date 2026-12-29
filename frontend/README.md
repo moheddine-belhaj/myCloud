@@ -94,15 +94,15 @@ shows its end state. The terminal lines are in `terminal` at the top of the file
 ## Auth pages
 
 `/register`, `/login` and `/apps`, built from `src/app/_auth/` and `src/app/_app/`. Sign-in, the 2FA step,
-creating an account with a code, and signing out talk to auth (M8 step 3). The invite request is still a form
-only and says so ("Preview · not connected to the server yet") until it gets its backend (M8 step 4).
+creating an account with a code, and signing out talk to auth (M8 step 3). The invite request is sent to auth
+and reviewed by the admin on `/apps` (M8 step 4, see [Invite requests](#invite-requests)).
 
-| Page                                             | What it has                                                                                                                                                                                                                                                                                                                                                           |
-| ------------------------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `/register`, tab **Request an invite** (default) | Full name, email, username, project name (with the URL it would get, `<project>-<username>.mohedine.dev`), what it does, what it runs on, an optional GitHub repo. The setups match what the platform runs today (Node.js 24, Next.js, PostgreSQL 18) plus "something else"; the description suggests one (`suggestStack` in `stacks.ts`, by keywords). Not sent yet. |
-| `/register`, tab **I have a code**               | `POST /api/auth/register` with invite code, email, username, password. A link with `?code=…` fills the code and opens this tab; `#code` opens it empty. On success: `/login?created=1` ("Your account is ready").                                                                                                                                                     |
-| `/login`                                         | `POST /api/auth/login`, then, for accounts with 2FA, `POST /api/auth/login/totp` (6-digit code or recovery code). Afterwards to `?next=` or `/apps`.                                                                                                                                                                                                                  |
-| `/apps`                                          | Only when signed in: greeting and account (email, username, role, 2FA). The app list comes with the dashboard.                                                                                                                                                                                                                                                        |
+| Page                                             | What it has                                                                                                                                                                                                                                                                                                                                                                                         |
+| ------------------------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `/register`, tab **Request an invite** (default) | Full name, email, username, project name (with the URL it would get, `<project>-<username>.mohedine.dev`), what it does, what it runs on, an optional GitHub repo. The setups match what the platform runs today (Node.js 24, Next.js, PostgreSQL 18) plus "something else"; the description suggests one (`suggestStack` in `stacks.ts`, by keywords). Sent with `POST /api/auth/invite-requests`. |
+| `/register`, tab **I have a code**               | `POST /api/auth/register` with invite code, email, username, password. A link with `?code=…` fills the code and opens this tab; `#code` opens it empty. On success: `/login?created=1` ("Your account is ready").                                                                                                                                                                                   |
+| `/login`                                         | `POST /api/auth/login`, then, for accounts with 2FA, `POST /api/auth/login/totp` (6-digit code or recovery code). Afterwards to `?next=` or `/apps`.                                                                                                                                                                                                                                                |
+| `/apps`                                          | Only when signed in: greeting and account (email, username, role, 2FA). Admins also see the invite requests. The app list comes with the dashboard.                                                                                                                                                                                                                                                 |
 
 The field rules in `rules.ts` copy the backend's, so a form never sends what the API refuses: usernames and
 project names are 3–20 lowercase letters or digits starting with a letter, not reserved (`deployspec`);
@@ -160,6 +160,25 @@ sequenceDiagram
   decides what the page shows: the API checks the session on every call.
 - **Nav:** "Sign in / Request an invite", or "Sign out / Your apps" once signed in. Sign out calls
   `POST /api/auth/logout` and loads the home page fresh.
+
+### Invite requests
+
+`_auth/request-form.tsx` sends the form with a captcha token (action `invite-request`). Field errors from auth
+appear under their field (`username_taken`, `invalid_repo`, …); `request_pending` above the button. After
+sending, the page says "Request sent" and nothing else: no promise of a date.
+
+`_app/invite-requests.tsx` is the admin's queue on `/apps`, rendered only for `role === "admin"`:
+
+- Each card shows name, email, the URL the project would get, the setup and the description.
+- **Accept and create invite** calls `/accept` and shows the link `/register?code=…` **once** (auth keeps only
+  the code's hash). "Copy link" copies it; "Write the email" opens the mail app with the address, subject and a
+  short text signed with the operator's name (`site.ts`).
+- **Decline** asks once more ("Yes, decline" / "Cancel") because it can't be undone. Nothing is sent to the
+  person.
+- Without 2FA on the admin account, auth answers `totp_required` and the queue says to turn 2FA on.
+
+The backend side (routes, rules, retention, the Telegram alert) is in
+[backend/internal/auth/README.md](../backend/internal/auth/README.md#invite-requests).
 
 ### Captcha
 

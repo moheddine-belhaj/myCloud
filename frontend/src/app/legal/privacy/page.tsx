@@ -77,13 +77,14 @@ export default function PrivacyPage() {
       <p>
         If you request an invite, I receive what you enter: name, email address, preferred username, project
         name, project description, the setup you picked and, if given, your repository link. I use it only to
-        decide on your request and to answer you.
+        decide on your request and to answer you. It is stored in the auth database on my servers at home. I
+        get a short notification that a new request exists; it does not contain your name or email address.
       </p>
       <ul>
         <li>Legal basis: Art. 6 (1) (b) GDPR (steps before a contract, at your request).</li>
         <li>
-          If I send an invite, the request is deleted once your account exists. If I decline, it is deleted at
-          the latest 6 months later.
+          If I send an invite, the request is deleted once your account exists. If I decline, or the invite is
+          never used, it is deleted 6 months after my decision.
         </li>
       </ul>
 
@@ -232,10 +233,7 @@ export default function PrivacyPage() {
       </p>
 
       <h2>14. Changes</h2>
-      <p>
-        When MyCloud changes (for example when sending invite requests is switched on), this page changes
-        first. The date at the top shows the current version.
-      </p>
+      <p>When MyCloud changes, this page changes first. The date at the top shows the current version.</p>
     </LegalPage>
   );
 }
