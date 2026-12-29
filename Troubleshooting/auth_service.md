@@ -576,6 +576,37 @@ Expected, line by line: `{"siteKey":"1x00000000000000000000AA"}`, then `captcha_
 | The widget says "for testing only" in prod | Prod has the test keys | Put the real widget's keys in `secret/mycloud/prod/turnstile` |
 | Postman login `captcha_required` | The request has no `X-Captcha-Token` | Use the updated collection (`{{captchaToken}}`); in prod with the captcha on, use the browser |
 
+## M8 step 4: invite requests
+
+Nothing to put in Vault. After the merge, the migration `00005_invite_requests` runs when auth starts:
+
+```bash
+k -n mycloud-dev logs deploy/auth | grep -i migrat
+```
+
+Send a request from inside the cluster (dev has the test captcha keys, so the dummy token passes):
+
+```bash
+k run invite-test --rm -i --restart=Never --image=curlimages/curl -- sh -c '
+T=http://traefik.kube-system.svc.cluster.local; H="Host: cloud-dev.mohedine.dev"
+curl -s -w " %{http_code}\n" -H "$H" -H "Content-Type: application/json" -H "X-Captcha-Token: XXXX.DUMMY.TOKEN.XXXX" \
+  -X POST $T/api/auth/invite-requests \
+  -d "{\"fullName\":\"Test Person\",\"email\":\"test@example.com\",\"username\":\"tester\",\"project\":\"notes\",\"description\":\"A test request from the cluster.\",\"stack\":\"node\"}"'
+```
+
+Expected: `{"status":"pending"} 201`. Run it again: `request_pending 409`. Within about 5 minutes Telegram
+shows `📩 NEW: MyCloudInviteRequested · mycloud-dev`.
+
+The queue is on `/apps`, signed in as admin, **with 2FA on**. Accept shows the invite link once.
+
+| Problem | Cause | Fix |
+|---|---|---|
+| `/apps` says "Turn on two-step verification" | The admin account has no 2FA; admin routes need it | Set up 2FA (`POST /api/auth/2fa/setup` + `enable`) |
+| No Telegram message | The alert didn't fire, or Alertmanager has the old config | Prometheus → Alerts → `MyCloudInviteRequested`; then `k -n monitoring port-forward svc/alertmanager-operated 9093` → Status shows `telegram-notice`; `k -n monitoring logs alertmanager-kps-0 -c alertmanager \| grep -iE 'error\|telegram'` |
+| Telegram message, but the queue is empty | Someone else decided it, or it was the test above | Normal |
+| `invalid_repo` | The link isn't `https://github.com/<owner>/<repo>` | Use that form, or leave it empty |
+| Count requests by hand | | `k -n mycloud-dev exec -it db-1 -- psql -U postgres -d auth -c "select status, count(*) from invite_requests group by 1"` |
+
 ## Connect to the database by hand
 
 **SQL shell inside the database pod** (superuser, no password; on prod use the primary,

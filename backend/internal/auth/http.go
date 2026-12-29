@@ -80,6 +80,7 @@ func (h *Handler) Routes(mux *http.ServeMux) {
 	mux.Handle("POST /api/auth/2fa/enable", h.RequireSession(http.HandlerFunc(h.totpEnable)))
 	mux.Handle("POST /api/auth/2fa/disable", h.RequireSession(http.HandlerFunc(h.totpDisable)))
 	mux.Handle("POST /api/auth/2fa/recovery-codes", h.RequireSession(http.HandlerFunc(h.recoveryCodes)))
+	h.inviteRequestRoutes(mux)
 }
 
 type registerRequest struct {

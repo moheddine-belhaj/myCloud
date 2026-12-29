@@ -10,9 +10,10 @@ import (
 )
 
 type fakeRecorder struct {
-	mu     sync.Mutex
-	locked map[string]int
-	errs   map[string]int
+	mu       sync.Mutex
+	locked   map[string]int
+	errs     map[string]int
+	requests int
 }
 
 func newFakeRecorder() *fakeRecorder {
@@ -29,6 +30,12 @@ func (f *fakeRecorder) RateLimitError(op string) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.errs[op]++
+}
+
+func (f *fakeRecorder) InviteRequested() {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.requests++
 }
 
 func newRecordedAPI(t *testing.T, l *Limiter, rec Recorder) (http.Handler, *Service) {

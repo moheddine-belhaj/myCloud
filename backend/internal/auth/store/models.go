@@ -19,6 +19,22 @@ type Invite struct {
 	UsedBy    *uuid.UUID
 }
 
+type InviteRequest struct {
+	ID          uuid.UUID
+	FullName    string
+	Email       string
+	Username    string
+	Project     string
+	Description string
+	Stack       string
+	Repo        *string
+	Status      string
+	CreatedAt   pgtype.Timestamptz
+	DecidedAt   pgtype.Timestamptz
+	DecidedBy   *uuid.UUID
+	InviteID    *uuid.UUID
+}
+
 type MfaChallenge struct {
 	ID        uuid.UUID
 	TokenHash []byte

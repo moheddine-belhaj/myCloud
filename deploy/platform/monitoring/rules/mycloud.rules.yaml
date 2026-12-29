@@ -1,6 +1,7 @@
 # MyCloud alert rules (M5 PR 4), on top of the kube-prometheus-stack defaults
 # (pods crash-looping, node not ready, targets down, ...). Unit tests: mycloud.rules.test.yaml.
-# Severity: critical = something users see now; warning = look at it today.
+# Severity: critical = something users see now; warning = look at it today; notice = news, no fault
+# (sent once, no "resolved" message).
 # Every rule explained: Milestones/14-m5-monitoring.md (PR 4).
 apiVersion: monitoring.coreos.com/v1
 kind: PrometheusRule
@@ -62,6 +63,14 @@ spec:
           annotations:
             summary: "Failed-login limiter in {{ $labels.namespace }} can't reach Redis"
             description: "auth allows logins without counting them (fail open). Check the Redis pod: k -n {{ $labels.namespace }} get pods -l app.kubernetes.io/name=redis."
+
+        - alert: MyCloudInviteRequested
+          expr: sum by (namespace) (increase(mycloud_auth_invite_requests_total[30m])) > 0
+          labels:
+            severity: notice
+          annotations:
+            summary: "New invite request in {{ $labels.namespace }}"
+            description: "Someone asked for an account. Review it on /apps, signed in as admin. This message holds no personal data on purpose."
 
         - alert: MyCloudDBPoolSaturated
           expr: |
