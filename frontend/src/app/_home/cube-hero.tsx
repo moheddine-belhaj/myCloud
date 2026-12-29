@@ -342,7 +342,7 @@ export function CubeHero() {
               data-intro
               className="text-balance text-3xl font-medium leading-tight tracking-tight sm:text-5xl"
             >
-              Your code, live on a cloud you own.
+              Your code, live on a self-hosted cloud.
             </h1>
             <p data-intro className="max-w-md text-pretty text-muted sm:text-lg">
               Web apps, APIs and databases, built, isolated and watched from one place. Self-hosted, and

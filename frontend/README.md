@@ -133,12 +133,12 @@ this when the forms call the API). The token goes in the header `X-Captcha-Token
 footer (column "Legal"). Written for German law and for what MyCloud is: a free, non-commercial learning project
 run by one person.
 
-| Page                      | What it covers                                                                                                                                                                                                                                                        |
-| ------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Imprint                   | Provider identification (§ 5 DDG), responsible for content (§ 18 MStV), consumer dispute line (§ 36 VSBG)                                                                                                                                                             |
-| Terms                     | Free learning project, no availability or backups, invite rules, acceptable use, ending, liability limited to intent and gross negligence (§§ 521, 599 BGB), German law                                                                                               |
-| Privacy Policy            | Art. 13 GDPR: controller, where data lives (home servers, OVHcloud for Vault, Cloudflare), logs and metrics (7 days), account data, sign-in limits (15–60 min), cookies (strictly necessary only, § 25 TDDDG), rights, supervisory authority (LfDI Baden-Württemberg) |
-| Data Processing Agreement | Art. 28 GDPR for personal data inside users' apps: instructions, security measures, sub-processors (Cloudflare, OVHcloud, GitHub), breach notice, deletion                                                                                                            |
+| Page                      | What it covers                                                                                                                                                                                                                                                                |
+| ------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Imprint                   | Provider identification (§ 5 DDG), responsible for content (§ 18 MStV), consumer dispute line (§ 36 VSBG)                                                                                                                                                                     |
+| Terms                     | Free learning project, no availability or backups, invite rules, acceptable use, ending, liability limited to intent and gross negligence (§§ 521, 599 BGB), German law                                                                                                       |
+| Privacy Policy            | Art. 13 GDPR: controller, where data lives (home servers, Contabo VPS for Vault only, Cloudflare), logs and metrics (7 days), account data, sign-in limits (15–60 min), cookies (strictly necessary only, § 25 TDDDG), rights, supervisory authority (LfDI Baden-Württemberg) |
+| Data Processing Agreement | Art. 28 GDPR for personal data inside users' apps: instructions, security measures, sub-processors (Cloudflare, Contabo, GitHub), breach notice, deletion                                                                                                                     |
 
 The operator's name, city (no street address, on purpose) and email are in one place: `src/app/_legal/operator.ts`. **Set a real email
 before going live**; the imprint must have one. Change `updated` whenever a text changes.
@@ -150,7 +150,7 @@ The texts state facts about the platform. When one of these changes, update the 
 | Logs and metrics kept 7 days                                   | `deploy/platform/monitoring/values-loki.yaml`, `values-kube-prometheus-stack.yaml` |
 | Sessions 7 days; sign-in limits 15 min and 1 h                 | `backend/internal/auth/service.go`, `ratelimit.go`                                 |
 | Password hashing, encrypted TOTP secret, hashed recovery codes | `backend/internal/auth/migrations/`                                                |
-| Sub-processors (Cloudflare, OVHcloud, GitHub)                  | `deploy/platform/cloudflared/`, Vault on the VPS, GHCR                             |
+| Sub-processors (Cloudflare, Contabo, GitHub)                   | `deploy/platform/cloudflared/`, Vault on the VPS, GHCR                             |
 | No backups of tenant databases                                 | `deploy/charts/tenant-base/`                                                       |
 
 Creating an account needs a ticked box accepting the Terms and the DPA; the invite request links the Privacy

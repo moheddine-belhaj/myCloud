@@ -135,9 +135,9 @@ export default function DpaPage() {
             <td>USA and worldwide; EU-U.S. Data Privacy Framework and Standard Contractual Clauses</td>
           </tr>
           <tr>
-            <td>OVH SAS (OVHcloud)</td>
-            <td>Server that stores your apps&apos; secrets, encrypted</td>
-            <td>EU</td>
+            <td>Contabo GmbH</td>
+            <td>Virtual server that runs the vault: stores your apps&apos; secrets, encrypted</td>
+            <td>Germany</td>
           </tr>
           <tr>
             <td>GitHub, Inc.</td>
