@@ -144,6 +144,8 @@ alertmanager:
       routes:
         - receiver: "null"
           matchers: ['alertname =~ "Watchdog|InfoInhibitor"']
+        - receiver: telegram-notice  # news such as a new invite request (M8): once, no "resolved"
+          matchers: ['severity = "notice"']
         - receiver: "null"
           matchers: ['severity = "info"']
     inhibit_rules:
@@ -164,14 +166,21 @@ alertmanager:
             parse_mode: HTML
             send_resolved: true
             message: '{{ template "mycloud.telegram" . }}'
+      - name: telegram-notice
+        telegram_configs:
+          - bot_token_file: /etc/alertmanager/secrets/alertmanager-telegram/bot-token
+            chat_id_file: /etc/alertmanager/secrets/alertmanager-telegram/chat-id
+            parse_mode: HTML
+            send_resolved: false
+            message: '{{ template "mycloud.telegram" . }}'
     templates:
       - /etc/alertmanager/config/*.tmpl
   templateFiles:
     mycloud.tmpl: |-
       {{ define "mycloud.telegram" -}}
-      {{ if eq .Status "firing" }}🔴 FIRING{{ else }}✅ RESOLVED{{ end }}: <b>{{ .CommonLabels.alertname | html }}</b>{{ with .CommonLabels.namespace }} · {{ . | html }}{{ end }}
+      {{ if eq .CommonLabels.severity "notice" }}📩 NEW{{ else if eq .Status "firing" }}🔴 FIRING{{ else }}✅ RESOLVED{{ end }}: <b>{{ .CommonLabels.alertname | html }}</b>{{ with .CommonLabels.namespace }} · {{ . | html }}{{ end }}
       {{ range .Alerts -}}
-      {{ if eq .Labels.severity "critical" }}‼️{{ else }}⚠️{{ end }} {{ .Annotations.summary | html }}
+      {{ if eq .Labels.severity "critical" }}‼️{{ else if eq .Labels.severity "notice" }}📩{{ else }}⚠️{{ end }} {{ .Annotations.summary | html }}
       {{ with .Annotations.description }}<i>{{ . | html }}</i>
       {{ end }}{{ end -}}
       {{- end }}

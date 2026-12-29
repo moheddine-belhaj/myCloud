@@ -2,7 +2,6 @@
 
 import { useEffect, useState } from "react";
 import { cn } from "@/ui";
-import { PreviewNote } from "./auth-shell";
 import { CodeForm } from "./code-form";
 import { RequestForm } from "./request-form";
 
@@ -55,7 +54,6 @@ export function RegisterView() {
           </button>
         ))}
       </div>
-      {tab === "request" && <PreviewNote />}
       <div role="tabpanel" id={`panel-${tab}`} aria-labelledby={`tab-${tab}`}>
         {tab === "request" ? <RequestForm /> : <CodeForm key={code} initialCode={code} />}
       </div>

@@ -15,18 +15,22 @@ func TestAuthMetrics(t *testing.T) {
 	reg := prometheus.NewRegistry()
 	m := newAuthMetrics(reg)
 
-	if n, _ := testutil.GatherAndCount(reg); n != 6 {
-		t.Fatalf("series before any event = %d, want 6 (pre-created at 0)", n)
+	if n, _ := testutil.GatherAndCount(reg); n != 7 {
+		t.Fatalf("series before any event = %d, want 7 (pre-created at 0)", n)
 	}
 	m.LoginLocked("account_ip")
 	m.LoginLocked("account_ip")
 	m.RateLimitError("check")
+	m.InviteRequested()
 
 	if got := testutil.ToFloat64(m.locked.WithLabelValues("account_ip")); got != 2 {
 		t.Errorf("locked account_ip = %v, want 2", got)
 	}
 	if got := testutil.ToFloat64(m.errs.WithLabelValues("check")); got != 1 {
 		t.Errorf("errors check = %v, want 1", got)
+	}
+	if got := testutil.ToFloat64(m.requests); got != 1 {
+		t.Errorf("invite requests = %v, want 1", got)
 	}
 }
 

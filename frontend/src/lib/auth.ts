@@ -79,3 +79,63 @@ export function safeNext(raw: string | null | undefined): string {
 export function loginPath(path: string): string {
   return `/login?next=${encodeURIComponent(path)}`;
 }
+
+// InviteRequestInput is what the request form sends.
+export type InviteRequestInput = {
+  fullName: string;
+  email: string;
+  username: string;
+  project: string;
+  description: string;
+  stack: string;
+  repo: string;
+};
+
+// requestInvite sends the form at /register; anyone can, behind the captcha.
+export function requestInvite(f: InviteRequestInput, captcha: string): Promise<{ status: string }> {
+  return api("/api/auth/invite-requests", {
+    method: "POST",
+    body: {
+      fullName: f.fullName.trim(),
+      email: f.email.trim(),
+      username: f.username.trim().toLowerCase(),
+      project: f.project.trim().toLowerCase(),
+      description: f.description.trim(),
+      stack: f.stack,
+      repo: f.repo.trim(),
+    },
+    captcha,
+  });
+}
+
+// InviteRequest is an open request in the admin's list.
+export type InviteRequest = InviteRequestInput & { id: string; createdAt: string };
+
+// AcceptedRequest is the invite made for a request; the code is shown once.
+export type AcceptedRequest = {
+  code: string;
+  expiresAt: string;
+  fullName: string;
+  email: string;
+  username: string;
+};
+
+// listInviteRequests returns the open requests (admins with 2FA only).
+export function listInviteRequests(): Promise<InviteRequest[]> {
+  return api("/api/auth/invite-requests");
+}
+
+// acceptInviteRequest creates the invite for a request (valid 7 days).
+export function acceptInviteRequest(id: string): Promise<AcceptedRequest> {
+  return api(`/api/auth/invite-requests/${encodeURIComponent(id)}/accept`, { method: "POST", body: {} });
+}
+
+// declineInviteRequest closes a request without an invite.
+export function declineInviteRequest(id: string): Promise<undefined> {
+  return api(`/api/auth/invite-requests/${encodeURIComponent(id)}/decline`, { method: "POST" });
+}
+
+// inviteLink is the sign-up link that opens the code tab with the code filled in.
+export function inviteLink(code: string, origin: string): string {
+  return `${origin}/register?code=${encodeURIComponent(code)}`;
+}

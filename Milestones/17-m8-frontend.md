@@ -124,3 +124,19 @@ Nothing is sent yet; each form says so. Connecting them to auth (and an inbox fo
 
 Tested in the browser against a stand-in auth (wrong password, lockout, 2FA, expired step, `next`, open
 redirect, register errors, sign out). The invite request stays a form only until step 4.
+
+### Step 4: invite requests
+
+| What | Where |
+|---|---|
+| Table `invite_requests`, one open request per email, checks copied from the Go rules | `backend/internal/auth/migrations/00005_invite_requests.sql` |
+| Queries: create, list open, accept (with a new invite, one transaction), decline, delete old | `backend/internal/auth/queries/invite_requests.sql`, `store/` (sqlc) |
+| Public `POST /api/auth/invite-requests` (captcha), admin list / accept / decline | `backend/internal/auth/invite_requests.go`, `http_invite_requests.go` |
+| Retention: deleted when the invite is used, or 180 days after the decision | `service.go` (hourly cleanup) |
+| Telegram "📩 NEW" for each request, no personal data in the message | metric `mycloud_auth_invite_requests_total`, alert `MyCloudInviteRequested`, receiver `telegram-notice` |
+| Form sends the request; admin queue on `/apps` with accept (link once, prepared email) and decline | `frontend/src/app/_auth/request-form.tsx`, `frontend/src/app/_app/invite-requests.tsx` |
+| Privacy Policy section 4 says what is stored and for how long | `frontend/src/app/legal/privacy/page.tsx` |
+
+Tested: Go tests against Postgres and Redis (validation, HTTP flow, duplicate, decline, retention), promtool
+rule test, amtool config check, and in the browser against a stand-in auth (send, duplicate, taken username,
+admin accept, copy, mail link).
