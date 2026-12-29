@@ -2,6 +2,7 @@
 
 import { Badge } from "@/ui";
 import type { User } from "@/lib/auth";
+import { InviteRequests } from "./invite-requests";
 import { RequireSession } from "./require-session";
 
 // AppsView is the /apps page body: the session check, then AppsHome.
@@ -9,8 +10,8 @@ export function AppsView() {
   return <RequireSession>{(user) => <AppsHome user={user} />}</RequireSession>;
 }
 
-// AppsHome greets the signed-in person and shows the account; the app list and live status come with the
-// dashboard. Plan: Milestones/17-m8-frontend.md.
+// AppsHome greets the signed-in person and shows the account, and for admins the invite requests; the app
+// list and live status come with the dashboard. Plan: Milestones/17-m8-frontend.md.
 export function AppsHome({ user }: { user: User }) {
   const name = user.username || user.email;
   return (
@@ -34,6 +35,8 @@ export function AppsHome({ user }: { user: User }) {
           through the API.
         </p>
       </section>
+
+      {user.role === "admin" && <InviteRequests />}
 
       <section aria-labelledby="account" className="flex flex-col gap-4">
         <h2 id="account" className="font-mono text-xs tracking-[0.14em] text-faint uppercase">

@@ -46,13 +46,3 @@ export function AuthShell({ label, title, sub, points, children }: Props) {
     </div>
   );
 }
-
-// PreviewNote says plainly that a form isn't connected to the server yet (the invite request, until M8
-// step 4).
-export function PreviewNote() {
-  return (
-    <p className="rounded-lg border border-dashed border-line-strong px-3 py-2 font-mono text-[11px] tracking-[0.12em] text-faint uppercase">
-      Preview · not connected to the server yet
-    </p>
-  );
-}
