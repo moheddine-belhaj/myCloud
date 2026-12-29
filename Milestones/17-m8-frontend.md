@@ -1,8 +1,9 @@
 # 17 · M8: Frontend (Next.js)
 
 Goal: a real web UI on `cloud.mohedine.dev`: an animated home page that explains the service, invite
-registration, login with 2FA, account settings and a first view of your apps. It uses only the existing REST
-APIs (`auth`, `deploy-api`); the backend doesn't change. The canvas comes in M9 and builds on this.
+registration, login with 2FA, account settings, an admin dashboard and a first view of your apps. It mostly uses
+the existing REST APIs (`auth`, `deploy-api`); auth gets new routes where a page needs them (captcha, invite
+requests, account changes, admin lists). The canvas comes in M9 and builds on this.
 
 Work happens on the branch `dev_FE`; each PR goes from `dev_FE` to `main`.
 
@@ -140,3 +141,74 @@ redirect, register errors, sign out). The invite request stays a form only until
 Tested: Go tests against Postgres and Redis (validation, HTTP flow, duplicate, decline, retention), promtool
 rule test, amtool config check, and in the browser against a stand-in auth (send, duplicate, taken username,
 admin accept, copy, mail link).
+
+## Plan from here
+
+Steps 1–4 are done (foundation, palette and pages, sign-in, invite requests). Next:
+
+| Step | What | Backend | Frontend |
+|---|---|---|---|
+| 5 | **Admin dashboard** | List requests by status (`pending`, `accepted`, `declined`), list users, list invites | `/admin`: the invite request queue moves here from `/apps` |
+| 6 | **Account settings** | Change username, change email, change password, end other sessions | `/account`: profile, password, 2FA, recovery codes |
+| 7 | **Your apps** | – (deploy-api exists) | `/apps`: apps with live status (SSE) |
+| 8 | **Tests, monitoring, prod** | – | Playwright end to end, accessibility, `web` in the golden signals and alerts, `web` in prod |
+
+### Step 5: admin dashboard
+
+A page `/admin`, only for `role = admin` **with 2FA** (the same rule as `RequireAdmin`). Others get a 404-like
+"Not found", so the page doesn't show that it exists.
+
+```mermaid
+sequenceDiagram
+  participant P as Person
+  participant W as web
+  participant A as auth
+  participant T as Telegram
+  participant M as Admin
+  P->>W: /register, Request an invite
+  W->>A: POST /api/auth/invite-requests (captcha)
+  A-->>W: 201 pending
+  A->>T: 📩 NEW (no personal data)
+  M->>W: /admin (signed in, 2FA)
+  W->>A: GET /api/auth/invite-requests?status=pending
+  M->>W: Accept
+  W->>A: POST /api/auth/invite-requests/{id}/accept
+  A-->>W: invite code (shown once)
+  M->>P: email with /register?code=…
+  P->>W: creates the account
+```
+
+| Tab | Shows | Actions |
+|---|---|---|
+| **Requests** (default) | Open requests, oldest first, with a count in the tab; filter for accepted and declined | Accept (link once, copy, prepared email), Decline (asks once more) |
+| **Invites** | Invites: created, expires, used by whom, or expired | Create an invite by hand (no request needed) |
+| **Users** | Email, username, role, 2FA on/off, created, last sign-in | Read only in this step |
+
+Backend for step 5:
+
+- `GET /api/auth/invite-requests?status=pending|accepted|declined` (default `pending`), paged by `created_at`.
+- `GET /api/auth/invites` and `GET /api/auth/users`: admin only, no password hashes, no TOTP data.
+- `users.last_login_at`, set on each successful sign-in (new migration).
+
+### Step 6: account settings
+
+A page `/account` for every signed-in user. Each change asks for the **current password** (and the 2FA code
+when 2FA is on), so a stolen session alone can't take over the account.
+
+| Change | Rule | Why |
+|---|---|---|
+| **Username** | Same rules as at registration; free and not reserved. **Only while you have no apps.** | The username is part of every app: namespace `t-<user>-<app>` and URL `<app>-<user>.mohedine.dev`. Renaming with live apps would break them. |
+| **Email** | Lowercase, unique. Other sessions end. | There is no mail server, so the new address isn't confirmed by email; the password (and 2FA) check takes its place. Confirmation by email comes when MyCloud sends mail. |
+| **Password** | 12–128 characters; other sessions end | Same rule as registration |
+| **2FA** | Set up with a QR code drawn in the browser, turn off, new recovery codes | Uses the existing `/api/auth/2fa/*` routes |
+| **Sessions** | "Sign out everywhere else" | A lost laptop |
+
+Backend for step 6:
+
+- `PATCH /api/auth/me/username`, `PATCH /api/auth/me/email`, `POST /api/auth/me/password`,
+  `POST /api/auth/sessions/revoke-others`.
+- The username change asks deploy-api whether the user has apps; if yes: `409 has_apps`.
+- Errors: `401 invalid_credentials`, `400 invalid_username | invalid_email | invalid_password`,
+  `409 username_taken | email_taken | has_apps`.
+- Each change is logged without the old or new value (`account changed`, field name, user id) and counted in a
+  metric, so a takeover shows up in Grafana.
