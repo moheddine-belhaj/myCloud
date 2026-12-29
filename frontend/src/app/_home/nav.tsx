@@ -4,9 +4,54 @@ import { Menu, X } from "lucide-react";
 import Link from "next/link";
 import { useState } from "react";
 import { Button, Container, Logo } from "@/ui";
+import { logout } from "@/lib/auth";
+import { useSession } from "@/lib/session";
 import { navLinks } from "./content";
 
-// Nav is the fixed top bar, over the hero: logo, section links, sign in and invite; a menu button on small screens.
+// signOut ends the session and loads the home page fresh, so no page keeps showing account data. If the
+// request fails, the session simply runs out after 7 days.
+async function signOut() {
+  try {
+    await logout();
+  } catch {}
+  window.location.replace(`${window.location.origin}/`);
+}
+
+// AccountButtons shows "Sign in" and "Request an invite", or "Your apps" and "Sign out" once signed in.
+function AccountButtons({ wide }: { wide?: boolean }) {
+  const session = useSession();
+  const cls = wide ? "flex-1" : undefined;
+  if (session.status === "in") {
+    return (
+      <>
+        <Button
+          onClick={() => void signOut()}
+          variant={wide ? "secondary" : "ghost"}
+          size={wide ? "md" : "sm"}
+          className={cls}
+        >
+          Sign out
+        </Button>
+        <Button href="/apps" size={wide ? "md" : "sm"} className={cls}>
+          Your apps
+        </Button>
+      </>
+    );
+  }
+  return (
+    <>
+      <Button href="/login" variant={wide ? "secondary" : "ghost"} size={wide ? "md" : "sm"} className={cls}>
+        Sign in
+      </Button>
+      <Button href="/register" size={wide ? "md" : "sm"} className={cls}>
+        Request an invite
+      </Button>
+    </>
+  );
+}
+
+// Nav is the fixed top bar, over the hero: logo, section links, and the account buttons (signed in or
+// not); a menu button on small screens.
 export function Nav() {
   const [open, setOpen] = useState(false);
   return (
@@ -27,12 +72,7 @@ export function Nav() {
           ))}
         </nav>
         <div className="hidden items-center gap-2 md:flex">
-          <Button href="/login" variant="ghost" size="sm">
-            Sign in
-          </Button>
-          <Button href="/register" size="sm">
-            Request an invite
-          </Button>
+          <AccountButtons />
         </div>
         <button
           type="button"
@@ -59,12 +99,7 @@ export function Nav() {
               </a>
             ))}
             <div className="mt-2 flex gap-2">
-              <Button href="/login" variant="secondary" className="flex-1">
-                Sign in
-              </Button>
-              <Button href="/register" className="flex-1">
-                Request an invite
-              </Button>
+              <AccountButtons wide />
             </div>
           </Container>
         </nav>

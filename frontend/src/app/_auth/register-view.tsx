@@ -55,7 +55,7 @@ export function RegisterView() {
           </button>
         ))}
       </div>
-      <PreviewNote />
+      {tab === "request" && <PreviewNote />}
       <div role="tabpanel" id={`panel-${tab}`} aria-labelledby={`tab-${tab}`}>
         {tab === "request" ? <RequestForm /> : <CodeForm key={code} initialCode={code} />}
       </div>

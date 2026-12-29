@@ -36,7 +36,7 @@ flowchart LR
     subgraph Laptop
         CLI["vault CLI / kubectl / ansible"]
     end
-    subgraph VPS["VPS (OVH)"]
+    subgraph VPS["VPS (Contabo)"]
         V["Vault :8200<br/>Tailscale IP only<br/>Raft + audit log"]
         SNAP["vault-snapshot.timer<br/>daily 03:30"]
     end

@@ -6,7 +6,7 @@ export const operator = {
   country: "Germany",
   email: "contact@REPLACE-ME.example",
   site: "MyCloud (cloud.mohedine.dev)",
-  updated: "28 December 2026",
+  updated: "29 December 2026",
 } as const;
 
 // emailMissing reports whether the contact email is still the placeholder.

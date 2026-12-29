@@ -20,15 +20,16 @@ Node 24. `npm run format` fixes formatting.
 
 ## Structure
 
-| Path                  | What                                                                                                                                                                                                                                                                                                                                                                  |
-| --------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `src/app/`            | Pages (App Router). `layout.tsx` (fonts, black theme), `page.tsx` (home, built from `_home/`), `login/` and `register/` (the auth pages, UI only for now, built from `_auth/`, with the Turnstile captcha), `legal/` (imprint, terms, privacy, DPA), `design/` (every token and component on one page: `/design`), `not-found.tsx` (served as `404.html`), `icon.svg` |
-| `src/app/_home/`      | The home page: `cube-hero` (the pinned 3D cube, `cube.css`, `cube-geometry.ts`), `stack-strip`, `stack-diagram` (the isometric layers), `deploy-demo` (the Describe/Deploy/Run window), `line-icons`, `sections` (how it works, platform, features, spec, call to action), `nav`, `footer`; texts and links in `content.ts`                                           |
-| `src/ui/`             | The design system: `Button`, `Input`, `Card`, `Badge`, `StatusPill`, `Container`, `Cursor`, `SectionHeading`, `Textarea`, `AnimationSlot`, `ComingSoon`, `GridBackground`, `Logo`, `cn`; tests in `ui.test.tsx`                                                                                                                                                       |
-| `src/app/globals.css` | Tailwind and the design tokens (`@theme`)                                                                                                                                                                                                                                                                                                                             |
-| `scripts/csp.mjs`     | Builds the Content-Security-Policy after `next build` (see below); tests in `csp.test.mjs`                                                                                                                                                                                                                                                                            |
-| `nginx/`              | `default.conf` (the server) and `security-headers.conf`                                                                                                                                                                                                                                                                                                               |
-| `Dockerfile`          | Two stages: Node builds, nginx serves                                                                                                                                                                                                                                                                                                                                 |
+| Path                  | What                                                                                                                                                                                                                                                                                                                                                                                                     |
+| --------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `src/app/`            | Pages (App Router). `layout.tsx` (fonts, black theme), `page.tsx` (home, built from `_home/`), `login/`, `register/`, `apps/` (the auth pages and the first page behind sign-in, built from `_auth/` and `_app/`, with the Turnstile captcha), `legal/` (imprint, terms, privacy, DPA), `design/` (every token and component on one page: `/design`), `not-found.tsx` (served as `404.html`), `icon.svg` |
+| `src/app/_home/`      | The home page: `cube-hero` (the pinned 3D cube, `cube.css`, `cube-geometry.ts`), `stack-strip`, `stack-diagram` (the isometric layers), `deploy-demo` (the Describe/Deploy/Run window), `line-icons`, `sections` (how it works, platform, features, spec, call to action), `nav`, `footer`; texts and links in `content.ts`                                                                              |
+| `src/ui/`             | The design system: `Button`, `Input`, `Card`, `Badge`, `StatusPill`, `Container`, `Cursor`, `SectionHeading`, `Textarea`, `AnimationSlot`, `ComingSoon`, `GridBackground`, `Logo`, `cn`; tests in `ui.test.tsx`                                                                                                                                                                                          |
+| `src/lib/`            | Talking to the API: `api.ts` (fetch wrapper, `ApiError`), `auth.ts` (one function per auth endpoint, `safeNext`), `session.ts` (`useSession`); tests in `api.test.ts`. See [API client](#api-client)                                                                                                                                                                                                     |
+| `src/app/globals.css` | Tailwind and the design tokens (`@theme`)                                                                                                                                                                                                                                                                                                                                                                |
+| `scripts/csp.mjs`     | Builds the Content-Security-Policy after `next build` (see below); tests in `csp.test.mjs`                                                                                                                                                                                                                                                                                                               |
+| `nginx/`              | `default.conf` (the server) and `security-headers.conf`                                                                                                                                                                                                                                                                                                                                                  |
+| `Dockerfile`          | Two stages: Node builds, nginx serves                                                                                                                                                                                                                                                                                                                                                                    |
 
 ## Design system
 
@@ -92,21 +93,73 @@ shows its end state. The terminal lines are in `terminal` at the top of the file
 
 ## Auth pages
 
-`/register` and `/login`, built from `src/app/_auth/`. **UI only for now**: every form checks its fields and
-shows what would happen, and a "Preview · not connected to the server yet" line says so. Nothing is sent.
+`/register`, `/login` and `/apps`, built from `src/app/_auth/` and `src/app/_app/`. Sign-in, the 2FA step,
+creating an account with a code, and signing out talk to auth (M8 step 3). The invite request is still a form
+only and says so ("Preview · not connected to the server yet") until it gets its backend (M8 step 4).
 
-| Page                                             | What it has                                                                                                                                                                                                                                                                                                                                             |
-| ------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `/register`, tab **Request an invite** (default) | Full name, email, username, project name (with the URL it would get, `<project>-<username>.mohedine.dev`), what it does, what it runs on, an optional GitHub repo. The setups match what the platform runs today (Node.js 24, Next.js, PostgreSQL 18) plus "something else"; the description suggests one (`suggestStack` in `stacks.ts`, by keywords). |
-| `/register`, tab **I have a code**               | The fields of `POST /api/auth/register`: invite code, email, username, password. A link with `?code=…` fills the code and opens this tab; `#code` opens it empty.                                                                                                                                                                                       |
-| `/login`                                         | Email and password (`POST /api/auth/login`), then the two-step check (`POST /api/auth/login/totp`): the 6-digit code, or a recovery code instead. In the preview the second step always shows.                                                                                                                                                          |
+| Page                                             | What it has                                                                                                                                                                                                                                                                                                                                                           |
+| ------------------------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `/register`, tab **Request an invite** (default) | Full name, email, username, project name (with the URL it would get, `<project>-<username>.mohedine.dev`), what it does, what it runs on, an optional GitHub repo. The setups match what the platform runs today (Node.js 24, Next.js, PostgreSQL 18) plus "something else"; the description suggests one (`suggestStack` in `stacks.ts`, by keywords). Not sent yet. |
+| `/register`, tab **I have a code**               | `POST /api/auth/register` with invite code, email, username, password. A link with `?code=…` fills the code and opens this tab; `#code` opens it empty. On success: `/login?created=1` ("Your account is ready").                                                                                                                                                     |
+| `/login`                                         | `POST /api/auth/login`, then, for accounts with 2FA, `POST /api/auth/login/totp` (6-digit code or recovery code). Afterwards to `?next=` or `/apps`.                                                                                                                                                                                                                  |
+| `/apps`                                          | Only when signed in: greeting and account (email, username, role, 2FA). The app list comes with the dashboard.                                                                                                                                                                                                                                                        |
 
-The field rules in `rules.ts` copy the backend's, so a form never accepts what the API refuses: usernames and
+The field rules in `rules.ts` copy the backend's, so a form never sends what the API refuses: usernames and
 project names are 3–20 lowercase letters or digits starting with a letter, not reserved (`deployspec`);
 passwords 12–128 characters; recovery codes 16 characters `a–z`, `2–7`. Tests: `rules.test.ts`.
 
 A field's error clears as soon as you edit it. Passwords have a show/hide button instead of a "repeat"
-field. Wiring the forms to the API (and the request inbox) comes later.
+field.
+
+### API client
+
+`src/lib/api.ts`: `api(path, {method, body, captcha})` calls the API on the same origin, so the
+`__Host-session` cookie goes along by itself and nothing about the session is kept in JavaScript or browser
+storage. It sends JSON, the captcha token in `X-Captcha-Token`, and `cache: "no-store"`.
+
+Errors become `ApiError {status, code, message, retryAfter}`:
+
+| Answer                                  | `code`                                                                                        | Shown                                                                                             |
+| --------------------------------------- | --------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------- |
+| auth's JSON `{error, message}`          | auth's code (`invalid_credentials`, `invalid_code`, `too_many_attempts`, `captcha_failed`, …) | auth's message; for `too_many_attempts` "Too many tries. Wait about N minutes" from `Retry-After` |
+| 429 without JSON (Traefik's rate limit) | `too_many_requests`                                                                           | "Too many requests. Wait a moment and try again."                                                 |
+| 502, 503, 504 without JSON              | `unavailable`                                                                                 | "MyCloud can't be reached right now."                                                             |
+| no answer at all                        | `network`                                                                                     | "No connection."                                                                                  |
+
+`src/lib/auth.ts` has one function per endpoint (`login`, `loginCode`, `register`, `logout`, `me`) and
+`safeNext`. `src/lib/session.ts` keeps who is signed in for the whole page: `useSession()` asks
+`GET /api/auth/me` once (`loading` → `in` with the user, `out`, or `error`), and every component that uses it
+gets the same answer. Tests: `api.test.ts`.
+
+### Sign in
+
+```mermaid
+sequenceDiagram
+    participant P as /login
+    participant A as auth
+    P->>A: POST /api/auth/login (email, password, X-Captcha-Token)
+    alt no 2FA
+        A-->>P: 204 + __Host-session
+    else 2FA on
+        A-->>P: 200 {mfaRequired:true} + __Host-mfa (5 min)
+        P->>A: POST /api/auth/login/totp {code}
+        A-->>P: 204 + __Host-session
+    end
+    P->>A: GET /api/auth/me
+    A-->>P: user
+    P->>P: go to ?next= or /apps
+```
+
+- **After a failed try** the widget is rendered again (`key` changes), because a Turnstile token works once.
+- **`mfa_expired`** (the 5 minutes for the code ran out): back to the password step with a short message.
+- **`?next=`** is kept only if it is a path on this site: `//host`, `https://…`, `/\host` and the auth pages
+  themselves fall back to `/apps` (`safeNext`, no open redirect).
+- **Already signed in:** `/login` goes straight on.
+- **Pages behind sign-in** use `RequireSession` (`_app/require-session.tsx`): checking → the page, or
+  `/login?next=<this page>`; if auth can't be reached, a "Try again" instead of a redirect loop. This only
+  decides what the page shows: the API checks the session on every call.
+- **Nav:** "Sign in / Request an invite", or "Sign out / Your apps" once signed in. Sign out calls
+  `POST /api/auth/logout` and loads the home page fresh.
 
 ### Captcha
 
@@ -133,12 +186,12 @@ this when the forms call the API). The token goes in the header `X-Captcha-Token
 footer (column "Legal"). Written for German law and for what MyCloud is: a free, non-commercial learning project
 run by one person.
 
-| Page                      | What it covers                                                                                                                                                                                                                                                        |
-| ------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Imprint                   | Provider identification (§ 5 DDG), responsible for content (§ 18 MStV), consumer dispute line (§ 36 VSBG)                                                                                                                                                             |
-| Terms                     | Free learning project, no availability or backups, invite rules, acceptable use, ending, liability limited to intent and gross negligence (§§ 521, 599 BGB), German law                                                                                               |
-| Privacy Policy            | Art. 13 GDPR: controller, where data lives (home servers, OVHcloud for Vault, Cloudflare), logs and metrics (7 days), account data, sign-in limits (15–60 min), cookies (strictly necessary only, § 25 TDDDG), rights, supervisory authority (LfDI Baden-Württemberg) |
-| Data Processing Agreement | Art. 28 GDPR for personal data inside users' apps: instructions, security measures, sub-processors (Cloudflare, OVHcloud, GitHub), breach notice, deletion                                                                                                            |
+| Page                      | What it covers                                                                                                                                                                                                                                                                |
+| ------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Imprint                   | Provider identification (§ 5 DDG), responsible for content (§ 18 MStV), consumer dispute line (§ 36 VSBG)                                                                                                                                                                     |
+| Terms                     | Free learning project, no availability or backups, invite rules, acceptable use, ending, liability limited to intent and gross negligence (§§ 521, 599 BGB), German law                                                                                                       |
+| Privacy Policy            | Art. 13 GDPR: controller, where data lives (home servers, Contabo VPS for Vault only, Cloudflare), logs and metrics (7 days), account data, sign-in limits (15–60 min), cookies (strictly necessary only, § 25 TDDDG), rights, supervisory authority (LfDI Baden-Württemberg) |
+| Data Processing Agreement | Art. 28 GDPR for personal data inside users' apps: instructions, security measures, sub-processors (Cloudflare, Contabo, GitHub), breach notice, deletion                                                                                                                     |
 
 The operator's name, city (no street address, on purpose) and email are in one place: `src/app/_legal/operator.ts`. **Set a real email
 before going live**; the imprint must have one. Change `updated` whenever a text changes.
@@ -150,7 +203,7 @@ The texts state facts about the platform. When one of these changes, update the 
 | Logs and metrics kept 7 days                                   | `deploy/platform/monitoring/values-loki.yaml`, `values-kube-prometheus-stack.yaml` |
 | Sessions 7 days; sign-in limits 15 min and 1 h                 | `backend/internal/auth/service.go`, `ratelimit.go`                                 |
 | Password hashing, encrypted TOTP secret, hashed recovery codes | `backend/internal/auth/migrations/`                                                |
-| Sub-processors (Cloudflare, OVHcloud, GitHub)                  | `deploy/platform/cloudflared/`, Vault on the VPS, GHCR                             |
+| Sub-processors (Cloudflare, Contabo, GitHub)                   | `deploy/platform/cloudflared/`, Vault on the VPS, GHCR                             |
 | No backups of tenant databases                                 | `deploy/charts/tenant-base/`                                                       |
 
 Creating an account needs a ticked box accepting the Terms and the DPA; the invite request links the Privacy

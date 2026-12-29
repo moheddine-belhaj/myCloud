@@ -8,7 +8,7 @@ export function Footer() {
       <Container className="grid gap-12 py-16 sm:grid-cols-2 md:grid-cols-[2fr_1fr_1fr_1fr_1fr]">
         <div className="flex flex-col gap-4">
           <Logo />
-          <p className="max-w-xs text-sm text-muted">Deploy from Git to a cloud you run yourself.</p>
+          <p className="max-w-xs text-sm text-muted">Deploy from Git to a self-hosted cloud.</p>
         </div>
         {footerColumns.map((c) => (
           <div key={c.title} className="flex flex-col gap-1">

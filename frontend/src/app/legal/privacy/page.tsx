@@ -35,9 +35,10 @@ export default function PrivacyPage() {
           two servers in my home in Heilbronn. No hosting company has access to them.
         </li>
         <li>
-          <strong>A rented server at OVHcloud</strong> (OVH SAS, France) stores secrets in encrypted form: the
-          platform&apos;s passwords and keys, and the secrets your apps use (for example database passwords).
-          It is reachable only through a private, encrypted network.
+          <strong>A rented virtual server at Contabo</strong> (Contabo GmbH, Germany) runs only the vault: it
+          stores secrets in encrypted form, meaning the platform&apos;s passwords and keys and the secrets
+          your apps use (for example database passwords). It holds no accounts, apps or app data, and is
+          reachable only through a private, encrypted network.
         </li>
         <li>
           <strong>Cloudflare</strong> (Cloudflare, Inc., USA) sits in front of the site: DNS, TLS, protection
