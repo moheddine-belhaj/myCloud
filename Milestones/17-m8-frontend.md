@@ -144,7 +144,13 @@ admin accept, copy, mail link).
 
 ## Plan from here
 
-Steps 1–4 are done (foundation, palette and pages, sign-in, invite requests). Next:
+Steps 1–4 are done (foundation, palette and pages, sign-in, invite requests).
+
+Fixed after step 4: opening an invite link in a browser signed in as admin created the account and then landed
+on the admin's `/apps`. `/register` now asks to sign out first ("Sign out and continue" keeps the code); see
+[frontend/README.md](../frontend/README.md#signed-in-on-register).
+
+Next:
 
 | Step | What | Backend | Frontend |
 |---|---|---|---|

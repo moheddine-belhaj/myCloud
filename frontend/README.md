@@ -180,6 +180,19 @@ sending, the page says "Request sent" and nothing else: no promise of a date.
 The backend side (routes, rules, retention, the Telegram alert) is in
 [backend/internal/auth/README.md](../backend/internal/auth/README.md#invite-requests).
 
+### Signed in on /register
+
+While someone is signed in, `/register` shows "You're signed in as …" instead of the forms, with **Sign out and
+continue** and **Back to your apps**.
+
+Why: an admin who opened an invite link in his own browser created the new account, was sent to
+`/login?created=1`, and that page saw the admin session and moved on to the admin's `/apps`. The account
+existed, but nobody was signed in to it, and it looked like the link had led to the admin page. One browser
+holds one session, so a new account is only made after signing out.
+
+"Sign out and continue" keeps the URL, so `?code=…` stays filled in. The admin queue says to try a link in a
+private window.
+
 ### Captcha
 
 The three forms (sign-in, create account, request an invite) show Cloudflare Turnstile when auth has it on.

@@ -81,5 +81,6 @@ On `https://cloud-dev.mohedine.dev` (Cloudflare Access first):
 | `/api/auth/...` answers with web's 404 page | The auth or deploy-api Ingress is missing, so `/` catches everything | `k -n mycloud-dev get ingress`; sync `auth-dev`, `deploy-api-dev` |
 | `429` on the home page | The shared rate limit (`ratelimit` middleware, per client IP) | Expected under load; values in `deploy/services/auth` (`rateLimit.*`) |
 | CI build fails at `printf '%s\n' "$VERSION" > /usr/share/nginx/html/version.txt` (exit code 1) | The nginx image runs as an unprivileged user (101); the web root belongs to root, so a `RUN` there can't write | Fixed: `version.txt` is written into `out/` in the Node build stage and copied with the site |
+| Opening an invite link while signed in as admin creates the account, then lands on the admin's `/apps` | Before the fix, `/register` worked inside an existing session; `/login?created=1` then saw "signed in" and moved on | Fixed: `/register` now says "You're signed in as …" with "Sign out and continue". To test a link yourself, use a private window |
 | Old page after a deploy | Browser cached HTML | HTML is `no-cache`; hard reload. `/version.txt` shows the running tag |
 | `backend.yml` deploy-dev changed web's tag | An old `backend.yml` that bumps every service | Since M8 PR 1 it only bumps `auth`, `deployer`, `deploy-api` |

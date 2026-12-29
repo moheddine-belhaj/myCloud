@@ -1,7 +1,9 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { cn } from "@/ui";
+import { Button, cn } from "@/ui";
+import { logout } from "@/lib/auth";
+import { refreshSession, useSession } from "@/lib/session";
 import { CodeForm } from "./code-form";
 import { RequestForm } from "./request-form";
 
@@ -12,9 +14,42 @@ const tabs = [
 
 type Tab = (typeof tabs)[number]["id"];
 
+// SignedIn stands in for the forms while someone is signed in: a new account must not be created inside
+// another person's session. "Sign out and continue" keeps the URL, so an invite code stays filled in.
+// Why: frontend/README.md#signed-in-on-register.
+function SignedIn({ email }: { email: string }) {
+  const [busy, setBusy] = useState(false);
+  const signOut = async () => {
+    setBusy(true);
+    try {
+      await logout();
+    } catch {}
+    await refreshSession();
+    setBusy(false);
+  };
+  return (
+    <div className="flex flex-col gap-4 rounded-lg border border-line p-5">
+      <p className="text-sm text-fg">You&apos;re signed in as {email}.</p>
+      <p className="text-sm text-muted">
+        To create a new account or request an invite, sign out first. If this invite is for someone else, send
+        them the link instead.
+      </p>
+      <div className="flex flex-wrap gap-2">
+        <Button onClick={() => void signOut()} disabled={busy}>
+          {busy ? "Signing out…" : "Sign out and continue"}
+        </Button>
+        <Button href="/apps" variant="secondary">
+          Back to your apps
+        </Button>
+      </div>
+    </div>
+  );
+}
+
 // RegisterView switches between asking for an invite and using one. A link with ?code=… or #code opens
 // the code form directly.
 export function RegisterView() {
+  const session = useSession();
   const [tab, setTab] = useState<Tab>("request");
   const [code, setCode] = useState("");
 
@@ -32,6 +67,8 @@ export function RegisterView() {
     setTab(t);
     window.history.replaceState(null, "", t === "code" ? "#code" : window.location.pathname);
   };
+
+  if (session.status === "in") return <SignedIn email={session.user.email} />;
 
   return (
     <div className="flex flex-col gap-6">

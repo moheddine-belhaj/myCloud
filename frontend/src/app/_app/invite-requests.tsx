@@ -54,6 +54,9 @@ function Accepted({ a }: { a: AcceptedRequest }) {
         Invite created for {a.email}. Send this link now; it isn&apos;t shown again.
       </p>
       <code className="font-mono text-xs break-all text-accent-fg">{link}</code>
+      <p className="text-xs text-muted">
+        To try the link yourself, open it in a private window: this browser is signed in as you.
+      </p>
       <div className="flex flex-wrap gap-2">
         <Button
           size="sm"
